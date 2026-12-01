@@ -70,6 +70,11 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 await page.setViewport({ width: 1366, height: 900 });
+// Flag for app code: skip async auth resolution while the static shell is
+// captured, so admin.html bakes the loading spinner instead of the login UI.
+await page.evaluateOnNewDocument(() => {
+  window.__HEAD_EDUCARE_PRERENDER__ = true;
+});
 page.on("pageerror", (err) => console.log(`  [js] ${err.message.split("\n")[0]}`));
 
 // ── Render every route ───────────────────────────────────────────────────────

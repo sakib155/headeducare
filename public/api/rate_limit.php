@@ -47,3 +47,9 @@ function rate_limit_check($db, $endpoint, $max, $windowSeconds, $identifier = nu
         return true;
     }
 }
+
+// Seconds until the current fixed window resets (for human-friendly 429s)
+function rate_limit_remaining_seconds($windowSeconds) {
+    $w = max(1, (int) $windowSeconds);
+    return max(0, ((int) floor(time() / $w) + 1) * $w - time());
+}

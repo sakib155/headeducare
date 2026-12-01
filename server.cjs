@@ -62,6 +62,15 @@ app.get(["/contact", "/contact/"], (req, res) => res.redirect(301, "/freeconsula
 app.get("*", (req, res) => {
   const route = req.path.replace(/\/+$/, "") || "/";
   const manifest = getManifest();
+
+  // SPA deep links under /admin (e.g. /admin/reset-password?token=…) — serve
+  // the admin shell with 200 OK so the browser never paints a 404 flash
+  // before React mounts the reset form.
+  if (route === "/admin" || route.startsWith("/admin/")) {
+    const adminShell = path.join(PAGES, "admin.html");
+    if (fs.existsSync(adminShell)) return res.sendFile(adminShell);
+  }
+
   const file = manifest[route];
   if (file && fs.existsSync(path.join(PAGES, file))) {
     return res.sendFile(path.join(PAGES, file));

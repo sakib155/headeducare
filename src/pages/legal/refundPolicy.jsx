@@ -584,7 +584,7 @@ export default function RefundPolicy() {
                   <div className="flex items-center gap-2">
                     <Mail className="h-4 w-4 text-[#204276]" />
                     <p style={{ color: "#204276", fontWeight: 600 }}>
-                      info@headeducare.com
+                      applications@headeducare.com
                     </p>
                   </div>
                   <p style={{ color: "#6b7280", fontWeight: 300 }}>

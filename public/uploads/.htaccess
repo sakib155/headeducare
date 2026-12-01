@@ -1,0 +1,39 @@
+# ── Upload directory hardening ────────────────────────────────────────────────
+# This directory must NEVER execute code. Only static images/documents live here.
+Options -Indexes -ExecCGI
+
+# Remove any PHP/CGI handler mapping (LiteSpeed + Apache)
+RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phps .phtm .cgi .pl .py .asp .aspx .jsp .shtml
+RemoveType .php .phtml .php3 .php4 .php5 .php7 .php8 .phps .phtm .cgi .pl .py
+
+# Deny direct access to anything that smells like code
+<FilesMatch "\.(?i:php|phtml|php[3-8]?|phps|phtm|cgi|pl|py|sh|asp|aspx|jsp|shtml|htaccess)$">
+  Require all denied
+</FilesMatch>
+
+# Kill the PHP engine outright if the module exposes the flag
+<IfModule mod_php.c>
+  php_flag engine off
+</IfModule>
+<IfModule mod_php7.c>
+  php_flag engine off
+</IfModule>
+<IfModule mod_litephp.c>
+  php_flag engine off
+</IfModule>
+
+# Pin safe MIME types only (webp / jpg / png / pdf) — MIME confusion defence
+<FilesMatch "\.(?i:webp)$">
+  ForceType image/webp
+</FilesMatch>
+<FilesMatch "\.(?i:jpe?g)$">
+  ForceType image/jpeg
+</FilesMatch>
+<FilesMatch "\.(?i:png)$">
+  ForceType image/png
+</FilesMatch>
+<FilesMatch "\.(?i:pdf)$">
+  ForceType application/pdf
+</FilesMatch>
+
+Header set X-Content-Type-Options "nosniff"

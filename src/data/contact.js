@@ -10,5 +10,5 @@ export const CONTACTS = {
     url: "https://wa.me/8801910833888",
     number: "8801910833888",
   },
-  email: "info@headeducare.com",
+  email: "applications@headeducare.com",
 };

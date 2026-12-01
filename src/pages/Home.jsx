@@ -10,6 +10,8 @@ import { api, FALLBACK_COUNTRIES } from "../lib/apiClient";
 import { fetchMergedCountries } from "../lib/countryData";
 
 // Read image dimensions client-side for upload size/ratio validation
+import { compressImage } from "../lib/image";
+
 function getImageDimensions(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -246,15 +248,32 @@ export default function Home() {
     setTestimonialStatus("sending");
     setTestimonialMsg("");
     try {
-      // Read the selected photo as a base64 data-URL (if any)
-      const photoBase64 = await new Promise((resolve) => {
-        const file = testimonialForm.photo;
-        if (!file) return resolve("");
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => resolve("");
-        reader.readAsDataURL(file);
-      });
+      // Read the selected photo as a base64 data-URL (if any).
+      // Compress client-side first: phone photos are 8–15MB — downscaled to
+      // ≤800×800 JPEG they become ~200KB, always decodable server-side.
+      let photoBase64 = "";
+      const photoFile = testimonialForm.photo;
+      if (photoFile) {
+        const readAsDataUrl = (f) =>
+          new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => resolve("");
+            reader.readAsDataURL(f);
+          });
+        try {
+          const optimized = await compressImage(photoFile, { maxW: 800, maxH: 800, quality: 0.85 });
+          photoBase64 = await readAsDataUrl(optimized);
+        } catch {
+          // Fallback: re-encode via canvas to PNG (JPEG decode is broken server-side)
+          try {
+            const optimized = await compressImage(photoFile, { maxW: 800, maxH: 800, quality: 0.85, forcePng: true });
+            photoBase64 = await readAsDataUrl(optimized);
+          } catch {
+            photoBase64 = await readAsDataUrl(photoFile);
+          }
+        }
+      }
 
       const payload = {
         student_name: testimonialForm.student_name,

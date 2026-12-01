@@ -2,6 +2,14 @@ import { useState, useEffect } from "react";
 import { useBackground } from "../lib/BackgroundsContext";
 import { Link } from "react-router-dom";
 import { api } from "../lib/apiClient";
+import {
+  MessageSquare,
+  ClipboardCheck,
+  ListChecks,
+  FileText,
+  ShieldCheck,
+  PlaneTakeoff,
+} from "lucide-react";
 
 const FALLBACK_SERVICES = [
   {
@@ -69,32 +77,32 @@ const FALLBACK_SERVICES = [
 
 const processSteps = [
   {
-    icon: "chat",
+    icon: MessageSquare,
     title: "Free Consultation",
     desc: "Book a session with our expert counselors to discuss your goals and aspirations.",
   },
   {
-    icon: "assessment",
+    icon: ClipboardCheck,
     title: "Profile Evaluation",
     desc: "We assess your academic profile, test scores, and preferences to find the best fit.",
   },
   {
-    icon: "list_alt",
+    icon: ListChecks,
     title: "University Shortlisting",
     desc: "Curated list of universities based on your profile, budget, and career goals.",
   },
   {
-    icon: "edit_document",
+    icon: FileText,
     title: "Application Processing",
     desc: "End-to-end application support including SOPs, essays, and documentation.",
   },
   {
-    icon: "verified",
+    icon: ShieldCheck,
     title: "Visa & Pre-departure",
     desc: "Visa application support, mock interviews, and pre-departure orientation.",
   },
   {
-    icon: "flight_takeoff",
+    icon: PlaneTakeoff,
     title: "Fly & Thrive!",
     desc: "Post-arrival support including accommodation, banking, and settling in guidance.",
   },
@@ -198,9 +206,11 @@ export default function Services() {
                 >
                   {i + 1}
                 </div>
-                <span className="material-symbols-outlined text-[#204276] text-3xl mb-4 block dark:text-[#7fb2dd]">
-                  {step.icon}
-                </span>
+                <step.icon
+                  className="w-8 h-8 text-[#204276] mb-4 dark:text-[#7fb2dd]"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
                 <h4 className="text-lg font-semibold mb-2 text-[#1a1a1a] dark:text-[#f1f1f1]">
                   {step.title}
                 </h4>

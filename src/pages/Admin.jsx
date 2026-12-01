@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { compressImage } from "../lib/image";
 import { api } from "../lib/apiClient";
 import { BACKGROUND_SLOTS } from "../data/backgrounds";
 import StarRating from "../components/StarRating";
@@ -14,7 +15,127 @@ import {
   LogOut,
   Menu,
   Loader2,
+  UserCog,
+  History,
+  ShieldCheck,
+  UserCircle2,
+  X,
+  KeyRound,
+  Lock,
+  Eye,
+  EyeOff,
+  MailCheck,
+  AlertTriangle,
 } from "lucide-react";
+
+// ── Toast stack (replaces window.alert) ─────────────────────────────────────
+function ToastStack({ toasts, onDismiss }) {
+  return (
+    <div className="fixed top-5 right-5 z-[80] flex flex-col gap-2.5 items-end">
+      {toasts.map(t => (
+        <div
+          key={t.id}
+          className={`transition-all duration-300 ${t.exiting ? "opacity-0 translate-x-6" : "opacity-100 translate-x-0"} ${
+            t.type === "success" ? "bg-slate-900/95 border border-emerald-500/30" : "bg-slate-900/95 border border-rose-500/30"
+          } text-white rounded-xl p-4 shadow-2xl backdrop-blur-md flex items-center gap-3 min-w-[280px] max-w-sm`}
+          role="status"
+        >
+          <span className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
+            t.type === "success" ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"
+          }`}>
+            <span className="material-symbols-outlined text-lg">{t.type === "success" ? "check_circle" : "warning"}</span>
+          </span>
+          <span className="text-sm font-semibold flex-1">{t.text}</span>
+          <button
+            onClick={() => onDismiss(t.id)}
+            className="text-slate-500 hover:text-white transition-colors cursor-pointer"
+            aria-label="Dismiss notification"
+          >
+            <span className="material-symbols-outlined text-base">close</span>
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Confirmation modal (replaces window.confirm) ────────────────────────────
+function ConfirmDialog({ state, onClose }) {
+  if (!state) return null;
+  const danger = state.tone !== "primary";
+  return (
+    <div
+      className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl text-center"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <span className={`w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center ${
+          danger ? "bg-rose-500/10 text-rose-400" : "bg-blue-500/10 text-blue-400"
+        }`}>
+          <span className="material-symbols-outlined text-2xl">{danger ? "delete" : "logout"}</span>
+        </span>
+        <h3 className="font-bold text-white text-lg mb-2">{state.title}</h3>
+        <p className="text-slate-400 text-sm mb-6">{state.message}</p>
+        <div className="flex items-center justify-center gap-3">
+          <button
+            onClick={onClose}
+            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold transition-colors cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={async () => { onClose(); await state.onConfirm(); }}
+            className={`px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
+              danger
+                ? "bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-900/40"
+                : "bg-primary hover:bg-primary/90 text-white"
+            }`}
+          >
+            {state.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Tab-level error boundary: a runtime error in one tab shows a friendly
+// error box instead of blanking out the entire admin dashboard.
+class TabErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(err) {
+    console.error("Admin tab render error:", err);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center">
+          <span className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center mx-auto mb-3">
+            <AlertTriangle className="w-6 h-6" />
+          </span>
+          <h3 className="font-bold text-white text-lg mb-2">Unable to load {this.props.name || "this view"}</h3>
+          <p className="text-slate-400 text-sm mb-6">Something went wrong while rendering. Try refreshing the page.</p>
+          <button
+            onClick={() => this.setState({ hasError: false })}
+            className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-bold cursor-pointer hover:bg-primary/90 transition-colors"
+          >
+            Try Again
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // Read image dimensions client-side (no upload needed) for size/ratio validation
 function getImageDimensions(file) {
@@ -39,6 +160,9 @@ function getImageDimensions(file) {
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_MB = 5;
 
+// Client-side mobile photo compression: downscales to ≤1920px and re-encodes
+// as JPEG until the file is ≤2MB — so 8–15MB phone photos never hit the
+// server's upload limit.
 function UploadButton({ label = "Upload & Auto-Resize", slug = "image", targetW = 1920, targetH = 1080, onUploaded }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -51,9 +175,30 @@ function UploadButton({ label = "Upload & Auto-Resize", slug = "image", targetW 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   const handleFile = async (e) => {
-    const file = e.target.files?.[0];
+    let file = e.target.files?.[0];
     if (!file) return;
     setError(""); setWarning(""); setSuccess("");
+
+    // ── Mobile photo optimization: phone cameras produce 8–15MB images —
+    //    downscale + re-encode client-side so uploads never hit the size cap.
+    //    Also converts phone formats (e.g. HEIC→JPEG) the server can store.
+    // JPEG sources CANNOT be decoded by the server's GD (verified:
+    // gd_info claims support but imagecreatefromstring fails on every JPEG).
+    // Re-encode everything except WebP/PNG to WebP client-side.
+    const needsOptimization =
+      file.type !== "image/webp" ||
+      file.size > MAX_FILE_MB * 1024 * 1024;
+    if (file.type === "" || file.type.startsWith("image/")) {
+      if (needsOptimization) {
+        try {
+          setSuccess("Optimizing image…");
+          file = await compressImage(file, { maxW: 1920, maxH: 1920, quality: 0.85 });
+          setSuccess(`Image optimized for upload (${(file.size / 1048576).toFixed(1)} MB).`);
+        } catch {
+          // Canvas decode failed — fall through to strict validation below
+        }
+      }
+    }
 
     // ── Strict client-side validation (defense in depth — the server
     //    re-validates MIME + size independently) ──
@@ -110,12 +255,12 @@ function UploadButton({ label = "Upload & Auto-Resize", slug = "image", targetW 
           <span className="text-xs text-slate-400">Ready to upload<br />(auto-resized to {targetW}×{targetH})</span>
         </div>
       )}
-      <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleFile} />
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
       <button
         type="button"
         onClick={() => fileRef.current?.click()}
         disabled={uploading}
-        className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-primary/15 text-primary border border-primary/30 text-sm font-bold hover:bg-primary/25 transition-colors disabled:opacity-50"
+        className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-primary/15 text-primary border border-primary/30 text-sm font-bold hover:bg-primary/25 transition-colors disabled:opacity-50 cursor-pointer touch-manipulation"
       >
         {uploading && <Loader2 className="w-4 h-4 animate-spin" />}
         {uploading ? "Uploading & Resizing…" : label}
@@ -131,6 +276,12 @@ export default function Admin() {
   const [auth, setAuth] = useState({ loading: true, authenticated: false, user: null });
   // Mobile: sidebar collapses into a slide-in drawer behind a hamburger menu
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Phase 1 multi-user: role gates — the server is the enforcement point,
+  // the UI only mirrors what the role is allowed to see and do.
+  // Roles: super_admin > counselor > editor
+  const ROLE_LEVEL = { editor: 1, counselor: 2, super_admin: 3 };
+  const isSuperAdmin = auth.user?.role === "super_admin";
+  const hasRole = (minRole) => (ROLE_LEVEL[auth.user?.role] ?? 0) >= (ROLE_LEVEL[minRole] ?? 99);
 
   // Browser tab title — /admin is served through the SPA fallback shell,
   // so set it explicitly (and restore when leaving the admin)
@@ -140,10 +291,19 @@ export default function Admin() {
       document.title = "Head Educare - Study Abroad Consultant in Bangladesh | Head Educare";
     };
   }, []);
-  const [usernameInput, setUsernameInput] = useState("");
   const [bgSaved, setBgSaved] = useState({});
   const [passwordInput, setPasswordInput] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [loginEmail, setLoginEmail] = useState("");
+  const [authView, setAuthView] = useState("login"); // 'login' | 'forgot'
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotMsg, setForgotMsg] = useState("");
+  // Password recovery (deep link: /admin/reset-password?token=...)
+  const isResetRoute = typeof window !== "undefined" && window.location.pathname.replace(/\/$/, "") === "/admin/reset-password";
+  const resetToken = isResetRoute ? new URLSearchParams(window.location.search).get("token") || "" : "";
+  const [pwReset, setPwReset] = useState({ password: "", confirm: "", showPassword: false, showConfirm: false });
+  const [pwResetMsg, setPwResetMsg] = useState({ type: "", text: "" });
+  const [resetDone, setResetDone] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
 
   // Unread contacts badge, industry standard: shows how many contacts are
@@ -174,6 +334,11 @@ export default function Admin() {
   const [activeModal, setActiveModal] = useState(null); // 'service', 'country', 'testimonial', 'lead_details'
   const [selectedItem, setSelectedItem] = useState(null);
 
+  // User Management + Activity Log (admin only)
+  const [users, setUsers] = useState([]);
+  const [auditLog, setAuditLog] = useState([]);
+  const [userForm, setUserForm] = useState({ full_name: "", email: "", password: "", role: "counselor" });
+
   // Verification & Auth check on mount
   useEffect(() => {
     checkAuthentication();
@@ -185,6 +350,12 @@ export default function Admin() {
   }, [activeTab, contacts.length]);
 
   const checkAuthentication = async () => {
+    // Prerender sandbox guard: admin.html is captured in the prerender
+    // Chrome (flagged via window.__HEAD_EDUCARE_PRERENDER__) where
+    // /api/auth.php is unreachable. Without this guard the failed check
+    // bakes the LOGIN SCREEN into the shell, which then flashes on every
+    // real reload. Skipping keeps the loading spinner baked instead.
+    if (window.__HEAD_EDUCARE_PRERENDER__) return;
     try {
       const res = await api.checkAuth();
       if (res.authenticated) {
@@ -208,17 +379,164 @@ export default function Admin() {
         api.fetchTestimonials(),
         api.fetchSettings()
       ]);
-      setLeads(leadsData);
-      setContacts(contactsData);
+      setLeads(Array.isArray(leadsData) ? leadsData : []);
+      setContacts(Array.isArray(contactsData) ? contactsData : []);
       // Unseen badge = total contacts minus last count the admin viewed
       const lastSeen = parseInt(localStorage.getItem(LAST_SEEN_CONTACTS_KEY) || "0", 10);
       setUnseenContacts(Math.max(0, (contactsData?.length || 0) - lastSeen));
-      setServices(servicesData);
-      setCountries(countriesData);
-      setTestimonials(testimonialsData);
-      setSettings(settingsData);
+      setServices(Array.isArray(servicesData) ? servicesData : []);
+      setCountries(Array.isArray(countriesData) ? countriesData : []);
+      setTestimonials(Array.isArray(testimonialsData) ? testimonialsData : []);
+      setSettings(settingsData && typeof settingsData === "object" && !Array.isArray(settingsData) ? settingsData : {});
     } catch (err) {
       console.error("Error loading admin dashboard data:", err);
+    }
+  };
+
+  // ── Phase 1 multi-user: user management + audit log loaders (admin only) ──
+  const loadUsers = async () => {
+    if (!isSuperAdmin) return;
+    try {
+      const res = await api.fetchUsers();
+      // /api/users.php returns { success, users: [...] } — older/error shapes
+      // must never reach the .map() below
+      const list = Array.isArray(res) ? res : (Array.isArray(res?.users) ? res.users : null);
+      if (list) {
+        setUsers(list);
+      } else {
+        setUsers([]);
+        showToast("error", "Unable to load users — unexpected server response.");
+      }
+    } catch (err) {
+      setUsers([]);
+      showToast("error", "Failed to load users: " + err.message);
+    }
+  };
+
+  const loadAuditLog = async () => {
+    if (!isSuperAdmin) return;
+    try {
+      const res = await api.fetchAuditLog();
+      setAuditLog(Array.isArray(res) ? res : []);
+    } catch (err) {
+      setAuditLog([]);
+      showToast("error", "Failed to load the activity log: " + err.message);
+    }
+  };
+
+  // Open the tab → load its data (same pattern as the other screens)
+  useEffect(() => {
+    if (activeTab === "users" && isSuperAdmin) loadUsers();
+    if (activeTab === "audit" && isSuperAdmin) loadAuditLog();
+  }, [activeTab, isSuperAdmin]);
+
+  const handleCreateUser = async (e) => {
+    e.preventDefault();
+    setActionLoading(true);
+    try {
+      const res = await api.createUser(userForm);
+      setUserForm({ full_name: "", email: "", password: "", role: "counselor" });
+      await loadUsers();
+      showToast("success", res.welcome_email_sent
+        ? `Account "${res.user?.email}" created successfully! A welcome email with login credentials has been sent.`
+        : `Account "${res.user?.email}" created successfully!`);
+    } catch (err) {
+      showToast("error", "Failed to create user: " + err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // ── Account Settings (own profile: email + password) + toast system ────────
+  const [profileEmailForm, setProfileEmailForm] = useState({ new_email: "" });
+  const [profilePwForm, setProfilePwForm] = useState({ current_password: "", new_password: "", confirm_password: "" });
+  // ── Toast stack (top-right) + custom confirmation modal ───────────────────
+  const [toasts, setToasts] = useState([]); // [{id, type, text, exiting}]
+  const [confirmState, setConfirmState] = useState(null);
+
+  const dismissToast = (id) => {
+    setToasts(prev => prev.map(t => (t.id === id ? { ...t, exiting: true } : t)));
+    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 280);
+  };
+
+  const showToast = (type, text) => {
+    const id = Date.now() + Math.random();
+    setToasts(prev => [...prev.slice(-3), { id, type, text, exiting: false }]);
+    setTimeout(() => dismissToast(id), 3500);
+  };
+
+  // ── OTP email-change flow: step 1 requests the code (opens the modal),
+  // step 2 verifies it and applies the change server-side ─────────────────────
+  const [otpModal, setOtpModal] = useState(null); // { newEmail }
+  const [otpCode, setOtpCode] = useState("");
+  const [otpMsg, setOtpMsg] = useState({ type: "", text: "" });
+
+  const handleProfileEmail = async (e) => {
+    e.preventDefault();
+    setActionLoading(true);
+    try {
+      const res = await api.requestEmailChange(profileEmailForm.new_email);
+      setOtpCode("");
+      setOtpMsg({ type: "", text: "" });
+      setOtpModal({ newEmail: res.new_email || profileEmailForm.new_email });
+    } catch (err) {
+      showToast("error", err.message || "Failed to request the verification code.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleVerifyEmailChange = async (e) => {
+    e.preventDefault();
+    setActionLoading(true);
+    try {
+      const res = await api.verifyEmailChange(otpCode);
+      setOtpModal(null);
+      setAuth(prev => ({ ...prev, user: { ...prev.user, email: res.user.email, username: res.user.username } }));
+      setProfileEmailForm({ new_email: "" });
+      showToast("success", "Email address verified and updated. A confirmation was sent to your previous address.");
+    } catch (err) {
+      setOtpMsg({ type: "error", text: err.message || "Invalid or expired code." });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!otpModal) return;
+    setActionLoading(true);
+    try {
+      await api.requestEmailChange(otpModal.newEmail);
+      setOtpCode("");
+      setOtpMsg({ type: "success", text: "A new code has been sent." });
+    } catch (err) {
+      setOtpMsg({ type: "error", text: err.message || "Could not resend the code." });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const confirmAction = (opts) => setConfirmState({ confirmLabel: "Confirm", tone: "danger", ...opts });
+
+  const handleProfilePassword = async (e) => {
+    e.preventDefault();
+    if (profilePwForm.new_password !== profilePwForm.confirm_password) {
+      showToast("error", "New passwords do not match.");
+      return;
+    }
+    setActionLoading(true);
+    try {
+      const res = await api.updateProfilePassword(
+        profilePwForm.current_password,
+        profilePwForm.new_password,
+        profilePwForm.confirm_password
+      );
+      setProfilePwForm({ current_password: "", new_password: "", confirm_password: "" });
+      showToast("success", "Password updated. A security alert has been sent to your email.");
+    } catch (err) {
+      showToast("error", err.message || "Failed to update password.");
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -227,7 +545,7 @@ export default function Admin() {
     setLoginError("");
     setAuth(prev => ({ ...prev, loading: true }));
     try {
-      const res = await api.login(usernameInput, passwordInput);
+      const res = await api.login(loginEmail, passwordInput);
       setAuth({ loading: false, authenticated: true, user: res.user });
       loadDashboardData();
     } catch (err) {
@@ -236,68 +554,152 @@ export default function Admin() {
     }
   };
 
-  const handleLogout = async () => {
-    if (confirm("Are you sure you want to log out?")) {
-      await api.logout();
-      setAuth({ loading: false, authenticated: false, user: null });
-      // Reset state variables
-      setLeads([]);
-      setContacts([]);
+  const handleDeleteUser = (userId, name) => {
+    confirmAction({
+      title: `Delete User ${name}?`,
+      message: "This user will immediately lose all access. This cannot be undone.",
+      confirmLabel: "Delete",
+      onConfirm: async () => {
+        setActionLoading(true);
+        try {
+          await api.deleteUser(userId);
+          await loadUsers();
+          showToast("success", `User "${name}" deleted.`);
+        } catch (err) {
+          showToast("error", "Failed to delete user: " + err.message);
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
+  };
+
+  // Forgot password — generic server response (no account enumeration)
+  const handleForgotPassword = async (e) => {
+    e.preventDefault();
+    setForgotMsg("");
+    setActionLoading(true);
+    try {
+      const res = await api.forgotPassword(forgotEmail);
+      setForgotMsg(res.message || "If an account exists for that email, a password reset link has been sent.");
+    } catch (err) {
+      setForgotMsg(err.message || "Something went wrong. Please try again.");
+    } finally {
+      setActionLoading(false);
     }
   };
 
-  // Lead status updater
-  const handleUpdateLeadStatus = async (id, newStatus) => {
+  // Reset password (consumes the emailed token)
+  const handlePwResetSubmit = async (e) => {
+    e.preventDefault();
+    const newPassword = pwReset.password.trim();
+    const confirmPassword = pwReset.confirm.trim();
+    if (newPassword !== confirmPassword) {
+      setPwResetMsg({ type: "error", text: "Passwords do not match." });
+      return;
+    }
+    setPwResetMsg({ type: "", text: "" });
     setActionLoading(true);
     try {
-      await api.updateLeadStatus(id, newStatus);
-      setLeads(prev => prev.map(lead => lead.id === id ? { ...lead, status: newStatus } : lead));
-      if (selectedItem && selectedItem.id === id) {
-        setSelectedItem(prev => ({ ...prev, status: newStatus }));
-      }
+      const res = await api.resetPassword(resetToken, newPassword, confirmPassword);
+      setPwResetMsg({ type: "success", text: res.message || "Password updated successfully." });
+      setResetDone(true);
     } catch (err) {
-      alert("Failed to update status: " + err.message);
+      setPwResetMsg({ type: "error", text: err.message || "Failed to reset password." });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const performLogout = async () => {
+    await api.logout();
+    setAuth({ loading: false, authenticated: false, user: null });
+    // Reset state variables
+    setLeads([]);
+    setContacts([]);
+  };
+
+  const handleLogout = () => {
+    confirmAction({
+      title: "Sign out of the Admin Panel?",
+      message: "You will need to log in again to continue.",
+      confirmLabel: "Sign Out",
+      tone: "primary",
+      onConfirm: performLogout,
+    });
+  };
+
+  // Lead status updater — optimistic-lock aware: the version the admin saw
+  // travels with the request; a 409 means another admin saved first
+  const handleUpdateLeadStatus = async (id, newStatus, version) => {
+    setActionLoading(true);
+    try {
+      await api.updateLeadStatus(id, newStatus, version);
+      setLeads(prev => prev.map(lead => lead.id === id ? { ...lead, status: newStatus, version: (version ?? 0) + 1 } : lead));
+      if (selectedItem && selectedItem.id === id) {
+        setSelectedItem(prev => ({ ...prev, status: newStatus, version: (version ?? 0) + 1 }));
+      }
+      showToast("success", "Lead status updated.");
+    } catch (err) {
+      if (err.message.includes("just updated by someone else")) {
+        showToast("error", "This lead was just updated by another admin. Refreshing the latest data...");
+        await loadDashboardData();
+      } else {
+        showToast("error", "Failed to update status: " + err.message);
+      }
     } finally {
       setActionLoading(false);
     }
   };
 
   // Lead deleter (contact record remains)
-  const handleDeleteLead = async (id) => {
-    if (confirm("Are you sure you want to delete this lead? This cannot be undone.")) {
-      setActionLoading(true);
-      try {
-        await api.deleteLead(id);
-        setLeads(prev => prev.filter(lead => lead.id !== id));
-        if (selectedItem && selectedItem.id === id) {
-          setActiveModal(null);
-          setSelectedItem(null);
+  const handleDeleteLead = (id) => {
+    confirmAction({
+      title: "Delete this lead?",
+      message: "This cannot be undone. The linked contact record will remain.",
+      confirmLabel: "Delete",
+      onConfirm: async () => {
+        setActionLoading(true);
+        try {
+          await api.deleteLead(id);
+          setLeads(prev => prev.filter(lead => lead.id !== id));
+          if (selectedItem && selectedItem.id === id) {
+            setActiveModal(null);
+            setSelectedItem(null);
+          }
+          showToast("success", "Lead deleted.");
+        } catch (err) {
+          showToast("error", "Failed to delete lead: " + err.message);
+        } finally {
+          setActionLoading(false);
         }
-      } catch (err) {
-        alert("Failed to delete lead: " + err.message);
-      } finally {
-        setActionLoading(false);
-      }
-    }
+      },
+    });
   };
 
   // Contact deleter (removes linked lead too)
-  const handleDeleteContact = async (id) => {
-    if (confirm("Are you sure you want to delete this contact? It will also be removed from Lead Management. This cannot be undone.")) {
-      setActionLoading(true);
-      try {
-        const contact = contacts.find(c => c.id === id);
-        await api.deleteContact(id);
-        setContacts(prev => prev.filter(c => c.id !== id));
-        if (contact?.lead_id) {
-          setLeads(prev => prev.filter(l => l.id !== contact.lead_id));
+  const handleDeleteContact = (id) => {
+    confirmAction({
+      title: "Delete this contact?",
+      message: "It will also be removed from Lead Management. This cannot be undone.",
+      confirmLabel: "Delete",
+      onConfirm: async () => {
+        setActionLoading(true);
+        try {
+          const contact = contacts.find(c => c.id === id);
+          await api.deleteContact(id);
+          setContacts(prev => prev.filter(c => c.id !== id));
+          if (contact?.lead_id) {
+            setLeads(prev => prev.filter(l => l.id !== contact.lead_id));
+          }
+          showToast("success", "Contact deleted.");
+        } catch (err) {
+          showToast("error", "Failed to delete contact: " + err.message);
+        } finally {
+          setActionLoading(false);
         }
-      } catch (err) {
-        alert("Failed to delete contact: " + err.message);
-      } finally {
-        setActionLoading(false);
-      }
-    }
+      },
+    });
   };
 
   // Contact creator (manual add; also creates a 'new' lead)
@@ -309,7 +711,7 @@ export default function Admin() {
       setActiveModal(null);
       setSelectedItem(null);
     } catch (err) {
-      alert("Failed to add contact: " + err.message);
+      showToast("error", "Failed to add contact: " + err.message);
     } finally {
       setActionLoading(false);
     }
@@ -322,7 +724,7 @@ export default function Admin() {
       await api.saveTestimonial({ id: t.id, is_featured: !t.is_featured });
       setTestimonials(prev => prev.map(item => item.id === t.id ? { ...item, is_featured: !t.is_featured } : item));
     } catch (err) {
-      alert("Failed to update visibility: " + err.message);
+      showToast("error", "Failed to update visibility: " + err.message);
     } finally {
       setActionLoading(false);
     }
@@ -360,33 +762,39 @@ export default function Admin() {
       setActiveModal(null);
       setSelectedItem(null);
     } catch (err) {
-      alert(`Failed to save ${type}: ` + err.message);
+      showToast("error", `Failed to save ${type}: ` + err.message);
     } finally {
       setActionLoading(false);
     }
   };
 
   // Generic Delete Handler for CRUD lists
-  const handleDeleteItem = async (type, id) => {
-    if (confirm(`Are you sure you want to delete this ${type}?`)) {
-      setActionLoading(true);
-      try {
-        if (type === 'service') {
-          await api.deleteService(id);
-          setServices(prev => prev.filter(item => item.id !== id));
-        } else if (type === 'country') {
-          await api.deleteCountry(id);
-          setCountries(prev => prev.filter(item => item.id !== id));
-        } else if (type === 'testimonial') {
-          await api.deleteTestimonial(id);
-          setTestimonials(prev => prev.filter(item => item.id !== id));
+  const handleDeleteItem = (type, id) => {
+    confirmAction({
+      title: `Delete this ${type}?`,
+      message: "This cannot be undone.",
+      confirmLabel: "Delete",
+      onConfirm: async () => {
+        setActionLoading(true);
+        try {
+          if (type === 'service') {
+            await api.deleteService(id);
+            setServices(prev => prev.filter(item => item.id !== id));
+          } else if (type === 'country') {
+            await api.deleteCountry(id);
+            setCountries(prev => prev.filter(item => item.id !== id));
+          } else if (type === 'testimonial') {
+            await api.deleteTestimonial(id);
+            setTestimonials(prev => prev.filter(item => item.id !== id));
+          }
+          showToast("success", `${type.charAt(0).toUpperCase() + type.slice(1)} deleted.`);
+        } catch (err) {
+          showToast("error", `Failed to delete ${type}: ` + err.message);
+        } finally {
+          setActionLoading(false);
         }
-      } catch (err) {
-        alert(`Failed to delete ${type}: ` + err.message);
-      } finally {
-        setActionLoading(false);
-      }
-    }
+      },
+    });
   };
 
   // Instant-save one background slot after upload/URL change
@@ -397,7 +805,7 @@ export default function Admin() {
       setBgSaved((prev) => ({ ...prev, [key]: true }));
       setTimeout(() => setBgSaved((prev) => ({ ...prev, [key]: false })), 2500);
     } catch (err) {
-      alert("Failed to save background: " + err.message);
+      showToast("error", "Failed to save background: " + err.message);
     }
   };
 
@@ -407,13 +815,118 @@ export default function Admin() {
     setActionLoading(true);
     try {
       await api.saveSettings(settings);
-      alert("Site settings statistics saved successfully!");
+      showToast("success", "Site settings saved successfully!");
     } catch (err) {
-      alert("Failed to save settings: " + err.message);
+      showToast("error", "Failed to save settings: " + err.message);
     } finally {
       setActionLoading(false);
     }
   };
+
+  // ── PASSWORD RESET VIEW (deep link: /admin/reset-password?token=...) ──────
+  // Renders before any auth state logic — works for signed-out visitors.
+  if (isResetRoute) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-96 h-96 bg-primary/10 rounded-full blur-[120px]" />
+        <div className="absolute bottom-0 left-0 w-96 h-96 bg-blue-600/10 rounded-full blur-[120px]" />
+
+        <div className="w-full max-w-md bg-white/5 border border-white/10 backdrop-blur-xl p-8 rounded-3xl shadow-2xl relative z-10">
+          <div className="text-center mb-8">
+            <span className="w-12 h-12 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center mx-auto mb-3">
+              <KeyRound className="w-6 h-6" />
+            </span>
+            <h1 className="text-2xl font-black text-white tracking-tight">Set a New Password</h1>
+            <p className="text-gray-400 text-sm mt-1">Choose a strong password for your admin account</p>
+          </div>
+
+          {!resetToken && (
+            <div className="bg-red-950/50 border border-red-500/30 text-red-200 p-4 rounded-xl text-sm">
+              Missing reset token. Please use the link from your email, or request a new one.
+            </div>
+          )}
+
+          {pwResetMsg.text && (
+            <div className={`mb-6 p-4 rounded-xl text-sm ${pwResetMsg.type === "success" ? "bg-emerald-950/50 border border-emerald-500/30 text-emerald-200" : "bg-red-950/50 border border-red-500/30 text-red-200"}`}>
+              {pwResetMsg.text}
+            </div>
+          )}
+
+          {resetToken && !resetDone && (
+            <form onSubmit={handlePwResetSubmit} className="space-y-6">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                  New Password (min 6 chars)
+                </label>
+                <div className="relative">
+                  <input
+                    type={pwReset.showPassword ? "text" : "password"}
+                    required
+                    minLength={6}
+                    autoFocus
+                    value={pwReset.password}
+                    onChange={(e) => setPwReset(prev => ({ ...prev, password: e.target.value }))}
+                    className="w-full px-4 py-3 pr-11 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-sm"
+                    placeholder="••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPwReset(prev => ({ ...prev, showPassword: !prev.showPassword }))}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                    aria-label={pwReset.showPassword ? "Hide password" : "Show password"}
+                  >
+                    {pwReset.showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                  Confirm New Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={pwReset.showConfirm ? "text" : "password"}
+                    required
+                    minLength={6}
+                    value={pwReset.confirm}
+                    onChange={(e) => setPwReset(prev => ({ ...prev, confirm: e.target.value }))}
+                    className="w-full px-4 py-3 pr-11 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-sm"
+                    placeholder="••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPwReset(prev => ({ ...prev, showConfirm: !prev.showConfirm }))}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                    aria-label={pwReset.showConfirm ? "Hide password" : "Show password"}
+                  >
+                    {pwReset.showConfirm ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  </button>
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={actionLoading}
+                className="w-full bg-primary text-white py-3.5 rounded-xl font-bold hover:bg-primary/90 transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 disabled:opacity-50 cursor-pointer"
+              >
+                <Lock className="w-4 h-4" />
+                {actionLoading ? "Updating..." : "Update Password"}
+              </button>
+            </form>
+          )}
+
+          {resetDone && (
+            <button
+              onClick={() => { window.location.href = "/admin"; }}
+              className="w-full bg-primary text-white py-3.5 rounded-xl font-bold hover:bg-primary/90 transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-base">login</span>
+              Back to Sign In
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // Loading Screen
   if (auth.loading) {
@@ -451,33 +964,85 @@ export default function Admin() {
             </div>
           )}
 
+          {authView === "forgot" ? (
+            <form onSubmit={handleForgotPassword} className="space-y-6">
+              <p className="text-gray-400 text-sm">
+                Enter the email linked to your admin account and we will send you a
+                secure reset link (valid for 1 hour).
+              </p>
+              {forgotMsg && (
+                <div className="bg-blue-950/50 border border-blue-500/30 text-blue-200 p-4 rounded-xl text-sm">
+                  {forgotMsg}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-sm"
+                  placeholder="you@headeducare.com"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={actionLoading}
+                className="w-full bg-primary text-white py-3.5 rounded-xl font-bold hover:bg-primary/90 transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 disabled:opacity-50 cursor-pointer"
+              >
+                {actionLoading ? "Sending..." : "Send Reset Link"}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setAuthView("login"); setForgotMsg(""); }}
+                className="w-full text-sm text-gray-400 hover:text-white transition-colors cursor-pointer"
+              >
+                ← Back to sign in
+              </button>
+            </form>
+          ) : (
           <form onSubmit={handleLogin} className="space-y-6">
             <div>
-              <label className="block text-sm font-bold text-gray-300 uppercase tracking-widest mb-2">
-                Username
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                Email Address
               </label>
               <input
-                type="text"
+                type="email"
                 required
-                value={usernameInput}
-                onChange={(e) => setUsernameInput(e.target.value)}
+                autoComplete="username"
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
                 className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-sm"
-                placeholder="Enter administrator username"
+                placeholder="you@headeducare.com"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-gray-300 uppercase tracking-widest mb-2">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                 Password
               </label>
               <input
                 type="password"
                 required
+                autoComplete="current-password"
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
                 className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-sm"
                 placeholder="••••••••"
               />
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => { setAuthView("forgot"); setLoginError(""); }}
+                className="text-sm text-[#7fb2dd] hover:text-white hover:underline transition-colors cursor-pointer"
+              >
+                Forgot password?
+              </button>
             </div>
 
             <button
@@ -488,6 +1053,7 @@ export default function Admin() {
               Authenticate Admin
             </button>
           </form>
+          )}
         </div>
       </div>
     );
@@ -499,6 +1065,11 @@ export default function Admin() {
   const inProgressLeadsCount = leads.filter(l => l.status === 'in_progress').length;
   const completedLeadsCount = leads.filter(l => l.status === 'completed').length;
   const conversionRate = leads.length > 0 ? Math.round((completedLeadsCount / leads.length) * 100) : 0;
+
+  // Pending (hidden/unpublished) testimonials — amber sidebar badge
+  const pendingTestimonialsCount = testimonials.filter(
+    (t) => !Number(t.is_featured),
+  ).length;
 
   // Filter & Search Leads
   const filteredLeads = leads.filter(l => {
@@ -524,6 +1095,14 @@ export default function Admin() {
     );
   });
 
+  const TAB_LABELS = {
+    overview: "Overview", contacts: "Contacts", leads: "Leads Manager",
+    services: "Services", countries: "Destinations", testimonials: "Testimonials",
+    account: "Account Settings", settings: "Site Settings",
+    users: "User Management", audit: "Activity Log",
+  };
+  const activeTabLabel = TAB_LABELS[activeTab] || activeTab;
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row">
       {/* Mobile top bar — hamburger opens the sidebar drawer */}
@@ -546,43 +1125,65 @@ export default function Admin() {
       {/* Drawer backdrop (mobile only) */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/60 z-40 md:hidden"
+          className="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 transition-opacity md:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* SIDEBAR — slide-in drawer on mobile, static column on md+ */}
       <aside
-        className={`fixed md:static inset-y-0 left-0 z-50 w-64 bg-slate-900 border-r border-slate-800 p-6 flex flex-col justify-between shrink-0 transform transition-transform duration-300 md:translate-x-0 ${
+        className={`fixed md:static inset-y-0 left-0 z-50 w-72 max-w-[80vw] bg-slate-900 border-r border-slate-800 p-6 flex flex-col justify-between shrink-0 shadow-2xl transform transition-transform duration-300 md:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <div>
           {/* Admin Header */}
           <div className="flex items-center gap-3 mb-10 pb-6 border-b border-slate-800">
-            <span className="w-10 h-10 rounded-full bg-primary/20 text-primary flex items-center justify-center font-bold text-lg border border-primary/30">
+            <span className="w-10 h-10 rounded-full bg-blue-600/20 border border-blue-500/30 text-blue-400 flex items-center justify-center font-bold text-sm flex-shrink-0 aspect-square">
               A
             </span>
-            <div>
-              <p className="font-bold text-sm text-white">Administrator</p>
-              <p className="text-sm text-emerald-400 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Live (cPanel DB)
+            <div className="min-w-0 flex-1">
+              <p className="lowercase truncate font-semibold text-white text-sm">
+                {auth.user?.email || "admin@headeducare.com"}
               </p>
+              <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-500/15 text-blue-400 border border-blue-500/20">
+                  {(auth.user?.role || "editor").replace("_", " ")}
+                </span>
+                <span className="text-xs text-emerald-400 flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Live (cPanel DB)
+                </span>
+              </div>
+              {auth.user?.last_login_at && (
+                <p className="text-xs text-slate-500 mt-1">
+                  Last logged in: {new Date(String(auth.user.last_login_at).replace(" ", "T")).toLocaleString()}
+                </p>
+              )}
             </div>
+            <button
+              onClick={() => setSidebarOpen(false)}
+              className="md:hidden flex-shrink-0 p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+              aria-label="Close menu"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
-          {/* Navigation Tabs */}
+          {/* Navigation Tabs — staff never see admin-only screens */}
           <nav className="space-y-1">
             {[
-              { id: "overview", label: "Overview", Icon: LayoutDashboard },
-              { id: "contacts", label: "Contacts", Icon: Contact, badge: unseenContacts },
-              { id: "leads", label: "Leads Manager", Icon: Users, badge: newLeadsCount },
-              { id: "services", label: "Services", Icon: GraduationCap },
-              { id: "countries", label: "Destinations", Icon: Globe },
-              { id: "testimonials", label: "Testimonials", Icon: MessageSquareQuote },
-              { id: "settings", label: "Site Settings", Icon: Settings },
-            ].map(tab => (
+              { id: "overview", label: "Overview", Icon: LayoutDashboard, minRole: "editor" },
+              { id: "contacts", label: "Contacts", Icon: Contact, badge: unseenContacts, minRole: "counselor" },
+              { id: "leads", label: "Leads Manager", Icon: Users, badge: newLeadsCount, minRole: "counselor" },
+              { id: "services", label: "Services", Icon: GraduationCap, minRole: "editor" },
+              { id: "countries", label: "Destinations", Icon: Globe, minRole: "editor" },
+              { id: "testimonials", label: "Testimonials", Icon: MessageSquareQuote, minRole: "editor", badge: pendingTestimonialsCount, badgeTone: "amber" },
+              { id: "account", label: "Account Settings", Icon: UserCog, minRole: "editor" },
+              { id: "settings", label: "Site Settings", Icon: Settings, minRole: "super_admin" },
+              { id: "users", label: "User Management", Icon: UserCog, minRole: "super_admin" },
+              { id: "audit", label: "Activity Log", Icon: History, minRole: "super_admin" },
+            ].filter(tab => hasRole(tab.minRole)).map(tab => (
               <button
                 key={tab.id}
                 onClick={() => {
@@ -590,16 +1191,20 @@ export default function Admin() {
                   if (tab.id === "contacts") markContactsSeen();
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition cursor-pointer ${
+                className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition cursor-pointer ${
                   activeTab === tab.id
-                    ? "bg-primary text-white shadow-lg shadow-primary/20"
-                    : "text-slate-400 hover:bg-slate-800/50 hover:text-white"
+                    ? "bg-blue-600 font-medium text-white shadow-md shadow-blue-900/30"
+                    : "text-slate-400 hover:bg-slate-800/60 hover:text-white"
                 }`}
               >
                 <tab.Icon className="w-5 h-5 shrink-0" />
                 <span className="flex-1 text-left">{tab.label}</span>
                 {tab.badge > 0 && (
-                  <span className="bg-emerald-500 text-slate-950 text-sm px-2 py-0.5 rounded-full font-bold">
+                  <span className={`flex-shrink-0 px-2 py-0.5 rounded-full text-xs font-bold ${
+                    tab.badgeTone === "amber"
+                      ? "border border-amber-500/30 bg-amber-500/20 text-amber-400"
+                      : "border border-emerald-500/30 bg-emerald-500/20 text-emerald-400"
+                  }`}>
                     {tab.badge}
                   </span>
                 )}
@@ -622,7 +1227,8 @@ export default function Admin() {
       </aside>
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 min-w-0 p-6 md:p-10 overflow-y-auto max-w-7xl mx-auto w-full">
+      <TabErrorBoundary name={activeTabLabel} key={activeTab}>
+      <main className="flex-1 min-w-0 w-full max-w-full p-3.5 sm:p-6 md:p-10 overflow-y-auto overflow-x-hidden max-w-7xl mx-auto">
         {/* TAB: OVERVIEW */}
         {activeTab === "overview" && (
           <div className="space-y-8 animate-fadeIn">
@@ -683,7 +1289,7 @@ export default function Admin() {
         {/* TAB: CONTACTS */}
         {activeTab === "contacts" && (
           <div className="space-y-8 animate-fadeIn">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
               <div>
                 <h2 className="text-3xl font-black text-white">Contacts</h2>
                 <p className="text-slate-400 text-sm mt-1">
@@ -697,7 +1303,7 @@ export default function Admin() {
                   setSelectedItem({ name: "", email: "", phone: "", message: "", country_interest: "", service_interest: "" });
                   setActiveModal("contact");
                 }}
-                className="bg-primary text-white px-5 py-3 rounded-xl font-bold text-sm hover:bg-primary/95 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
+                className="w-full sm:w-auto px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-blue-900/30 transition cursor-pointer"
               >
                 <span className="material-symbols-outlined text-base">add</span>
                 Add Contact
@@ -718,17 +1324,17 @@ export default function Admin() {
 
             {/* Table */}
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+              <div className="w-full overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-800 text-slate-400 text-sm font-bold uppercase tracking-wider bg-slate-900/50">
-                      <th className="p-4 pl-6">Person</th>
-                      <th className="p-4">Contact Info</th>
-                      <th className="p-4">Message</th>
-                      <th className="p-4">Source</th>
-                      <th className="p-4">Lead Status</th>
-                      <th className="p-4">Date</th>
-                      <th className="p-4 pr-6 text-right">Actions</th>
+                    <tr className="border-b border-slate-800 bg-slate-900/80 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3.5 pl-6">Person</th>
+                      <th className="px-4 py-3.5">Contact Info</th>
+                      <th className="px-4 py-3.5">Message</th>
+                      <th className="px-4 py-3.5">Source</th>
+                      <th className="px-4 py-3.5">Lead Status</th>
+                      <th className="px-4 py-3.5">Date</th>
+                      <th className="px-4 py-3.5 pr-6 text-center">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 text-sm text-slate-300">
@@ -741,18 +1347,18 @@ export default function Admin() {
                     ) : (
                       filteredContacts.map(contact => (
                         <tr key={contact.id} className="hover:bg-slate-800/20 transition-colors">
-                          <td className="p-4 pl-6">
+                          <td className="px-4 py-3.5 pl-6">
                             <p className="font-bold text-white text-base">{contact.name}</p>
                             <span className="text-sm text-slate-500">ID: {contact.id}</span>
                           </td>
-                          <td className="p-4">
+                          <td className="px-4 py-3.5">
                             <p className="text-slate-300">{contact.phone}</p>
                             <p className="text-slate-500 text-sm">{contact.email}</p>
                           </td>
                           <td className="p-4 max-w-[220px]">
                             <p className="text-slate-400 text-sm line-clamp-2">{contact.message || '-'}</p>
                           </td>
-                          <td className="p-4">
+                          <td className="px-4 py-3.5">
                             <span className={`px-2.5 py-1 rounded-full text-[14px] font-bold uppercase tracking-wider ${
                               contact.source === 'manual'
                                 ? "bg-amber-500/10 border border-amber-500/20 text-amber-400"
@@ -761,7 +1367,7 @@ export default function Admin() {
                               {contact.source === 'manual' ? 'Manual' : 'Form'}
                             </span>
                           </td>
-                          <td className="p-4">
+                          <td className="px-4 py-3.5">
                             {contact.lead_status ? (
                               <span className={`px-3 py-1.5 rounded-full text-sm font-extrabold text-slate-950 capitalize ${
                                 contact.lead_status === 'new' ? 'bg-emerald-400' :
@@ -795,13 +1401,13 @@ export default function Admin() {
                             >
                               <span className="material-symbols-outlined text-lg">visibility</span>
                             </button>
-                            <button
+                            {isSuperAdmin && (<button
                               onClick={() => handleDeleteContact(contact.id)}
                               disabled={actionLoading}
-                              className="text-red-400 hover:text-red-300 p-1 rounded hover:bg-red-950/20 transition-all cursor-pointer"
+                              className="w-11 h-11 flex items-center justify-center text-red-400 hover:text-red-300 rounded-lg hover:bg-red-950/20 transition-all cursor-pointer disabled:opacity-40"
                             >
                               <span className="material-symbols-outlined text-lg">delete</span>
-                            </button>
+                            </button>)}
                           </td>
                         </tr>
                       ))
@@ -816,19 +1422,19 @@ export default function Admin() {
         {/* TAB: LEADS MANAGER */}
         {activeTab === "leads" && (
           <div className="space-y-8 animate-fadeIn">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
               <div>
                 <h2 className="text-3xl font-black text-white">Leads Manager</h2>
                 <p className="text-slate-400 text-sm mt-1">Manage consultation requests and applicant data</p>
               </div>
 
               {/* Status Filters */}
-              <div className="flex bg-slate-900 border border-slate-800 p-1.5 rounded-xl self-start">
+              <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 p-1.5 rounded-xl w-full max-w-full overflow-x-auto pb-2 no-scrollbar whitespace-nowrap self-start">
                 {['all', 'new', 'contacted', 'in_progress', 'completed'].map(status => (
                   <button
                     key={status}
                     onClick={() => setLeadsFilter(status)}
-                    className={`px-4 py-2 rounded-lg text-sm font-bold capitalize transition-all cursor-pointer ${
+                    className={`flex-shrink-0 px-4 py-2.5 min-h-[44px] rounded-lg text-sm font-bold capitalize transition-all cursor-pointer ${
                       leadsFilter === status
                         ? "bg-primary text-white shadow-md"
                         : "text-slate-400 hover:text-white"
@@ -855,17 +1461,17 @@ export default function Admin() {
             </div>
 
             {/* Table */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+              <div className="hidden md:block w-full overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-800 text-slate-400 text-sm font-bold uppercase tracking-wider bg-slate-900/50">
-                      <th className="p-4 pl-6">Client</th>
-                      <th className="p-4">Contact</th>
-                      <th className="p-4">Preferences</th>
-                      <th className="p-4">Date</th>
-                      <th className="p-4">Status</th>
-                      <th className="p-4 pr-6 text-right">Actions</th>
+                    <tr className="border-b border-slate-800 bg-slate-900/80 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3.5 pl-6">Client</th>
+                      <th className="px-4 py-3.5">Contact</th>
+                      <th className="px-4 py-3.5">Preferences</th>
+                      <th className="px-4 py-3.5">Date</th>
+                      <th className="px-4 py-3.5">Status</th>
+                      <th className="px-4 py-3.5 pr-6 text-center">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 text-sm text-slate-300">
@@ -878,40 +1484,44 @@ export default function Admin() {
                     ) : (
                       filteredLeads.map(lead => (
                         <tr key={lead.id} className="hover:bg-slate-800/20 transition-colors">
-                          <td className="p-4 pl-6">
+                          <td className="px-4 py-3.5 pl-6">
                             <p className="font-bold text-white text-base">{lead.name}</p>
                             <span className="text-sm text-slate-500">ID: {lead.id}</span>
                           </td>
-                          <td className="p-4">
-                            <p className="text-slate-300">{lead.phone}</p>
-                            <p className="text-slate-500 text-sm">{lead.email}</p>
+                          <td className="px-4 py-3.5">
+                            <p className="text-slate-300 whitespace-nowrap">{lead.phone}</p>
+                            <p className="text-slate-500 text-sm truncate max-w-[140px] sm:max-w-none">{lead.email}</p>
                           </td>
-                          <td className="p-4">
+                          <td className="px-4 py-3.5">
                             <p className="text-slate-300">Service: {lead.service_interest || 'N/A'}</p>
                             <p className="text-slate-500 text-sm">Country: {lead.country_interest || 'N/A'}</p>
                           </td>
-                          <td className="p-4">
+                          <td className="px-4 py-3.5">
                             <p className="text-slate-300">{lead.preferred_date || 'N/A'}</p>
                             <p className="text-slate-500 text-sm">{lead.preferred_time || 'N/A'}</p>
                           </td>
-                          <td className="p-4">
-                            <select
-                              aria-label={`Update pipeline status for ${lead.name || 'lead'}`}
-                              value={lead.status}
-                              disabled={actionLoading}
-                              onChange={(e) => handleUpdateLeadStatus(lead.id, e.target.value)}
-                              className={`px-3 py-1.5 rounded-full text-sm font-extrabold border-0 outline-none text-slate-950 capitalize cursor-pointer transition-colors ${
-                                lead.status === 'new' ? 'bg-emerald-400 hover:bg-emerald-500' :
-                                lead.status === 'contacted' ? 'bg-blue-400 hover:bg-blue-500' :
-                                lead.status === 'in_progress' ? 'bg-amber-400 hover:bg-amber-500' :
-                                'bg-purple-400 hover:bg-purple-500'
-                              }`}
-                            >
-                              <option value="new">New</option>
-                              <option value="contacted">Contacted</option>
-                              <option value="in_progress">In Progress</option>
-                              <option value="completed">Completed</option>
-                            </select>
+                          <td className="px-4 py-3.5">
+                            <div className={`relative inline-flex items-center justify-center gap-1.5 min-w-[105px] px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+                              lead.status === 'new' ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25' :
+                              lead.status === 'contacted' ? 'bg-blue-500/15 text-blue-400 border border-blue-500/25' :
+                              lead.status === 'in_progress' ? 'bg-amber-500/15 text-amber-400 border border-amber-500/25' :
+                              'bg-purple-500/15 text-purple-400 border border-purple-500/25'
+                            }`}>
+                              <span>{lead.status.replace('_', ' ')}</span>
+                              <span className="material-symbols-outlined w-3.5 h-3.5 flex-shrink-0 text-current rotate-90 pointer-events-none">chevron_right</span>
+                              <select
+                                aria-label={`Update pipeline status for ${lead.name || 'lead'}`}
+                                value={lead.status}
+                                disabled={actionLoading}
+                                onChange={(e) => handleUpdateLeadStatus(lead.id, e.target.value, lead.version)}
+                                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer outline-none"
+                              >
+                                <option value="new">New</option>
+                                <option value="contacted">Contacted</option>
+                                <option value="in_progress">In Progress</option>
+                                <option value="completed">Completed</option>
+                              </select>
+                            </div>
                           </td>
                           <td className="p-4 pr-6 text-right space-x-2">
                             <button
@@ -919,23 +1529,88 @@ export default function Admin() {
                                 setSelectedItem(lead);
                                 setActiveModal("lead_details");
                               }}
-                              className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition-all cursor-pointer"
+                              className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-all cursor-pointer"
                             >
                               <span className="material-symbols-outlined text-lg">visibility</span>
                             </button>
-                            <button
+                            {isSuperAdmin && (<button
                               onClick={() => handleDeleteLead(lead.id)}
                               disabled={actionLoading}
-                              className="text-red-400 hover:text-red-300 p-1 rounded hover:bg-red-950/20 transition-all cursor-pointer"
+                              className="w-11 h-11 flex items-center justify-center text-red-400 hover:text-red-300 rounded-lg hover:bg-red-950/20 transition-all cursor-pointer disabled:opacity-40"
                             >
                               <span className="material-symbols-outlined text-lg">delete</span>
-                            </button>
+                            </button>)}
                           </td>
                         </tr>
                       ))
                     )}
                   </tbody>
                 </table>
+              </div>
+              {/* Mobile: stacked lead cards (no horizontal scrolling) */}
+              <div className="md:hidden divide-y divide-slate-800/60">
+                {filteredLeads.length === 0 ? (
+                  <p className="p-8 text-center text-slate-500 text-sm">No leads matching filters found.</p>
+                ) : filteredLeads.map(lead => (
+                  <div key={lead.id} className="p-4 space-y-3 border-b border-slate-800/60 last:border-b-0">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-bold text-white truncate">{lead.name}</p>
+                        <span className="text-xs text-slate-500">ID: {lead.id}</span>
+                      </div>
+                      <div className="flex-shrink-0">
+                        <select
+                          aria-label={`Update pipeline status for ${lead.name || 'lead'}`}
+                          value={lead.status}
+                          disabled={actionLoading}
+                          onChange={(e) => handleUpdateLeadStatus(lead.id, e.target.value, lead.version)}
+                          className={`inline-flex items-center justify-center gap-1.5 min-w-[105px] px-3 py-1 rounded-full text-xs font-semibold capitalize cursor-pointer transition-colors ${
+                            lead.status === 'new' ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25' :
+                            lead.status === 'contacted' ? 'bg-blue-500/15 text-blue-400 border border-blue-500/25' :
+                            lead.status === 'in_progress' ? 'bg-amber-500/15 text-amber-400 border border-amber-500/25' :
+                            'bg-purple-500/15 text-purple-400 border border-purple-500/25'
+                          }`}
+                        >
+                          <option value="new">New</option>
+                          <option value="contacted">Contacted</option>
+                          <option value="in_progress">In Progress</option>
+                          <option value="completed">Completed</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="space-y-1 text-sm">
+                      <p className="text-slate-300">{lead.phone}</p>
+                      <p className="text-slate-500 truncate">{lead.email}</p>
+                      <p className="text-slate-400">Service: {lead.service_interest || 'N/A'}</p>
+                      <p className="text-slate-400">Country: {lead.country_interest || 'N/A'}</p>
+                    </div>
+                    <div className="flex items-center justify-between pt-3 border-t border-slate-800/60">
+                      <div className="text-sm text-slate-400">
+                        {lead.preferred_date || 'N/A'}
+                        {lead.preferred_time && <span className="block text-xs text-slate-500">{lead.preferred_time}</span>}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => { setSelectedItem(lead); setActiveModal("lead_details"); }}
+                          aria-label={`View details for ${lead.name || 'lead'}`}
+                          className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-all cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-xl">visibility</span>
+                        </button>
+                        {isSuperAdmin && (
+                          <button
+                            onClick={() => handleDeleteLead(lead.id)}
+                            disabled={actionLoading}
+                            aria-label={`Delete ${lead.name || 'lead'}`}
+                            className="w-11 h-11 flex items-center justify-center text-red-400 hover:text-red-300 rounded-lg hover:bg-red-950/20 transition-all cursor-pointer disabled:opacity-40"
+                          >
+                            <span className="material-symbols-outlined text-xl">delete</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -944,7 +1619,7 @@ export default function Admin() {
         {/* TAB: SERVICES */}
         {activeTab === "services" && (
           <div className="space-y-8 animate-fadeIn">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
               <div>
                 <h2 className="text-3xl font-black text-white">Services Manager</h2>
                 <p className="text-slate-400 text-sm mt-1">Add, update, or remove services from the homepage</p>
@@ -954,7 +1629,7 @@ export default function Admin() {
                   setSelectedItem({ title: "", icon: "school", description: "", display_order: services.length + 1 });
                   setActiveModal("service");
                 }}
-                className="bg-primary text-white px-5 py-3 rounded-xl font-bold text-sm hover:bg-primary/95 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
+                className="w-full sm:w-auto px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-blue-900/30 transition cursor-pointer"
               >
                 <span className="material-symbols-outlined text-base">add</span>
                 Add Service
@@ -987,12 +1662,12 @@ export default function Admin() {
                     >
                       Edit
                     </button>
-                    <button
+                    {isSuperAdmin && (<button
                       onClick={() => handleDeleteItem("service", service.id)}
                       className="px-3 bg-red-950/20 text-red-400 border border-red-500/10 py-2 rounded-lg text-sm font-bold hover:bg-red-950/40 hover:text-red-300 transition-all cursor-pointer"
                     >
                       Delete
-                    </button>
+                    </button>)}
                   </div>
                 </div>
               ))}
@@ -1003,7 +1678,7 @@ export default function Admin() {
         {/* TAB: COUNTRIES (DESTINATIONS) */}
         {activeTab === "countries" && (
           <div className="space-y-8 animate-fadeIn">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
               <div>
                 <h2 className="text-3xl font-black text-white">Study Destinations</h2>
                 <p className="text-slate-400 text-sm mt-1">Manage countries, flag icons, visa costs, and courses</p>
@@ -1013,7 +1688,7 @@ export default function Admin() {
                   setSelectedItem({ name: "", flag_url: "🗺️", image_url: "", route: "/destination/new", description: "", cost_info: "", visa_info: "", popular_courses: [], is_active: true, display_order: countries.length + 1 });
                   setActiveModal("country");
                 }}
-                className="bg-primary text-white px-5 py-3 rounded-xl font-bold text-sm hover:bg-primary/95 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
+                className="w-full sm:w-auto px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-blue-900/30 transition cursor-pointer"
               >
                 <span className="material-symbols-outlined text-base">add</span>
                 Add Country
@@ -1023,8 +1698,8 @@ export default function Admin() {
             {/* Countries Grid */}
             <div className="grid md:grid-cols-2 gap-6">
               {countries.map(country => (
-                <div key={country.id} className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden flex flex-col md:flex-row h-72">
-                  <div className="w-full md:w-40 shrink-0 bg-slate-800 relative">
+                <div key={country.id} className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden flex flex-col md:flex-row h-auto">
+                  <div className="w-full md:w-40 shrink-0 bg-slate-800 relative h-48 md:h-auto">
                     <img src={country.image_url} alt={country.name} className="w-full h-full object-cover" />
                     <span className="absolute top-3 left-3 text-3xl bg-slate-950/50 p-1 rounded backdrop-blur">{country.flag_url}</span>
                   </div>
@@ -1053,22 +1728,22 @@ export default function Admin() {
                       </div>
                     </div>
 
-                    <div className="flex gap-2">
+                    <div className="mt-auto border-t border-slate-800 p-4 flex items-center justify-end gap-2.5">
                       <button
                         onClick={() => {
                           setSelectedItem(country);
                           setActiveModal("country");
                         }}
-                        className="flex-1 bg-slate-800 text-white py-2 rounded-lg text-sm font-bold hover:bg-slate-750 transition-all cursor-pointer"
+                        className="flex-1 min-h-[40px] px-4 bg-slate-800 text-white rounded-lg text-sm font-bold hover:bg-slate-750 transition-all cursor-pointer"
                       >
                         Edit
                       </button>
-                      <button
+                      {isSuperAdmin && (<button
                         onClick={() => handleDeleteItem("country", country.id)}
-                        className="px-3 bg-red-950/20 text-red-400 border border-red-500/10 py-2 rounded-lg text-sm font-bold hover:bg-red-950/40 hover:text-red-300 transition-all cursor-pointer"
+                        className="min-h-[40px] px-4 bg-red-950/20 text-red-400 border border-red-500/10 rounded-lg text-sm font-bold hover:bg-red-950/40 hover:text-red-300 transition-all cursor-pointer"
                       >
                         Delete
-                      </button>
+                      </button>)}
                     </div>
                   </div>
                 </div>
@@ -1080,7 +1755,7 @@ export default function Admin() {
         {/* TAB: TESTIMONIALS */}
         {activeTab === "testimonials" && (
           <div className="space-y-8 animate-fadeIn">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
               <div>
                 <h2 className="text-3xl font-black text-white">Testimonials</h2>
                 <p className="text-slate-400 text-sm mt-1">Review student quotes and success stories</p>
@@ -1090,7 +1765,7 @@ export default function Admin() {
                   setSelectedItem({ student_name: "", photo_url: "", university: "", country: "", quote: "", rating: 5, is_featured: true });
                   setActiveModal("testimonial");
                 }}
-                className="bg-primary text-white px-5 py-3 rounded-xl font-bold text-sm hover:bg-primary/95 transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
+                className="w-full sm:w-auto px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-blue-900/30 transition cursor-pointer"
               >
                 <span className="material-symbols-outlined text-base">add</span>
                 Add Review
@@ -1140,12 +1815,12 @@ export default function Admin() {
                     >
                       Edit
                     </button>
-                    <button
+                    {isSuperAdmin && (<button
                       onClick={() => handleDeleteItem("testimonial", testimonial.id)}
                       className="px-3 bg-red-950/20 text-red-400 border border-red-500/10 py-2 rounded-lg text-sm font-bold hover:bg-red-950/40 hover:text-red-300 transition-all cursor-pointer"
                     >
                       Delete
-                    </button>
+                    </button>)}
                   </div>
                 </div>
               ))}
@@ -1164,46 +1839,46 @@ export default function Admin() {
             <form onSubmit={handleSaveSettings} className="bg-slate-900 border border-slate-800 p-8 rounded-2xl max-w-2xl space-y-6">
               <div className="grid sm:grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Partner Universities</label>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Partner Universities</label>
                   <input
                     type="text"
                     required
                     value={settings.partner_universities || ""}
                     onChange={(e) => setSettings(prev => ({ ...prev, partner_universities: e.target.value }))}
-                    className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                     placeholder="e.g. 500+"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Visa Success Rate</label>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Visa Success Rate</label>
                   <input
                     type="text"
                     required
                     value={settings.visa_success_rate || ""}
                     onChange={(e) => setSettings(prev => ({ ...prev, visa_success_rate: e.target.value }))}
-                    className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                     placeholder="e.g. 98%"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Students Placed</label>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Students Placed</label>
                   <input
                     type="text"
                     required
                     value={settings.students_placed || ""}
                     onChange={(e) => setSettings(prev => ({ ...prev, students_placed: e.target.value }))}
-                    className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                     placeholder="e.g. 15K+"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Years of Experience</label>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Years of Experience</label>
                   <input
                     type="text"
                     required
                     value={settings.years_experience || ""}
                     onChange={(e) => setSettings(prev => ({ ...prev, years_experience: e.target.value }))}
-                    className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                     placeholder="e.g. 12+"
                   />
                 </div>
@@ -1232,7 +1907,7 @@ export default function Admin() {
                 {BACKGROUND_SLOTS.map((slot) => (
                   <div key={slot.key} className="border border-slate-800 rounded-xl p-4 space-y-3">
                     <div className="flex items-center justify-between">
-                      <label className="text-sm font-bold text-gray-300 uppercase tracking-widest">
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                         {slot.label}
                       </label>
                       {bgSaved[slot.key] && (
@@ -1255,7 +1930,7 @@ export default function Admin() {
                           handleBgSave(slot.key, e.target.value);
                         }
                       }}
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                       placeholder={slot.fallback}
                     />
                     <UploadButton
@@ -1271,7 +1946,390 @@ export default function Admin() {
             </div>
           </div>
         )}
+
+        {/* TAB: ACCOUNT SETTINGS (own profile — all roles) */}
+        {activeTab === "account" && (
+          <div className="space-y-8 animate-fadeIn">
+            <div>
+              <h2 className="text-3xl font-black text-white">Account Settings</h2>
+              <p className="text-slate-400 text-sm mt-1 mb-6">
+                Manage your own login email and password.
+              </p>
+            </div>
+
+            <div className="grid lg:grid-cols-2 gap-8">
+              {/* Form 1: Update email */}
+              <form
+                onSubmit={handleProfileEmail}
+                className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4"
+              >
+                <h3 className="font-bold text-white flex items-center gap-2"><UserCircle2 className="w-5 h-5 text-primary" /> Update Email Address</h3>
+                <p className="text-slate-400 text-sm">This is the address you use to sign in.</p>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Current Email</label>
+                  <input
+                    type="text"
+                    disabled
+                    value={auth.user?.email || ""}
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-slate-400 cursor-not-allowed"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">New Email Address</label>
+                  <input
+                    type="email"
+                    required
+                    value={profileEmailForm.new_email}
+                    onChange={(e) => setProfileEmailForm(prev => ({ ...prev, new_email: e.target.value }))}
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                    placeholder="e.g. you@headeducare.com"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={actionLoading}
+                  className="sol-btn w-full justify-center disabled:opacity-50"
+                >
+                  Save Email
+                </button>
+              </form>
+
+              {/* Form 2: Change password */}
+              <form
+                onSubmit={handleProfilePassword}
+                className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4"
+              >
+                <h3 className="font-bold text-white flex items-center gap-2"><ShieldCheck className="w-5 h-5 text-primary" /> Change Password</h3>
+                <p className="text-slate-400 text-sm">Changing your password signs out your other devices.</p>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Current Password</label>
+                  <input
+                    type="password"
+                    required
+                    value={profilePwForm.current_password}
+                    onChange={(e) => setProfilePwForm(prev => ({ ...prev, current_password: e.target.value }))}
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">New Password (min 8 chars)</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={profilePwForm.new_password}
+                    onChange={(e) => setProfilePwForm(prev => ({ ...prev, new_password: e.target.value }))}
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Confirm New Password</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={profilePwForm.confirm_password}
+                    onChange={(e) => setProfilePwForm(prev => ({ ...prev, confirm_password: e.target.value }))}
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={actionLoading}
+                  className="sol-btn w-full justify-center disabled:opacity-50"
+                >
+                  Update Password
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* TAB: USER MANAGEMENT (admin only) */}
+        {activeTab === "users" && isSuperAdmin && (
+          <div className="space-y-8 animate-fadeIn">
+            <div>
+              <h2 className="text-3xl font-black text-white">User Management</h2>
+              <p className="text-slate-400 text-sm mt-1 mb-6">
+                Create staff accounts and reset passwords. Staff can manage content
+                and leads but cannot delete data or change site settings.
+              </p>
+            </div>
+
+            <div className="space-y-8">
+              {/* Create account */}
+              <form
+                onSubmit={handleCreateUser}
+                className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4"
+              >
+                <h3 className="font-bold text-white flex items-center gap-2"><UserCog className="w-5 h-5 text-primary" /> Create New Account</h3>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Full Name</label>
+                  <input
+                    type="text"
+                    name="full_name"
+                    value={userForm.full_name}
+                    onChange={(e) => setUserForm(prev => ({ ...prev, full_name: e.target.value }))}
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                    placeholder="e.g. Maliha Rahman"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Email Address</label>
+                  <input
+                    type="email"
+                    name="email"
+                    required
+                    value={userForm.email}
+                    onChange={(e) => setUserForm(prev => ({ ...prev, email: e.target.value }))}
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                    placeholder="e.g. counselor@headeducare.com"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Password (min 6 chars)</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={userForm.password}
+                    onChange={(e) => setUserForm(prev => ({ ...prev, password: e.target.value }))}
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Role</label>
+                  <select
+                    value={userForm.role}
+                    onChange={(e) => setUserForm(prev => ({ ...prev, role: e.target.value }))}
+                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                  >
+                    <option value="super_admin">Super Admin — full access</option>
+                    <option value="counselor">Counselor — leads + content, no deletes</option>
+                    <option value="editor">Editor — content only</option>
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  disabled={actionLoading}
+                  className="sol-btn w-full justify-center disabled:opacity-50"
+                >
+                  Create Account
+                </button>
+              </form>
+            </div>
+
+            {/* Accounts list */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+              <div className="w-full overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-800 bg-slate-900/80 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3.5 pl-6">Name</th>
+                      <th className="px-4 py-3.5">Email Address</th>
+                      <th className="px-4 py-3.5">Role</th>
+                      <th className="px-4 py-3.5">Status</th>
+                      <th className="px-4 py-3.5">Created</th>
+                      <th className="p-4 pr-6 text-center">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 text-sm text-slate-300">
+                    {Array.isArray(users) && users.length > 0 ? users.map(u => (
+                      <tr key={u.id} className="hover:bg-slate-800/20 transition-colors">
+                        <td className="p-4 pl-6 font-bold text-white">{u.full_name || u.username}</td>
+                        <td className="px-4 py-3.5">
+                          <span className="text-slate-300">{u.email}</span>
+                          {u.id === auth.user?.id && <span className="ml-2 text-xs text-emerald-400">(you)</span>}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${u.role === 'super_admin' ? 'bg-purple-400 text-slate-950' : u.role === 'counselor' ? 'bg-blue-400 text-slate-950' : 'bg-emerald-400 text-slate-950'}`}>
+                            {u.role === 'super_admin' ? 'Super Admin' : u.role === 'counselor' ? 'Counselor' : 'Editor'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${(u.is_active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400')}`}>
+                            {u.is_active ? 'Active' : 'Disabled'}
+                          </span>
+                        </td>
+                        <td className="p-4 text-slate-400">{(u.created_at || '').slice(0, 10)}</td>
+                        <td className="p-4 text-center">
+                          {u.id !== auth.user?.id && (
+                            <button
+                              onClick={() => handleDeleteUser(u.id, u.full_name || u.username)}
+                              disabled={actionLoading}
+                              aria-label={`Delete ${u.full_name || u.username}`}
+                              className="w-11 h-11 inline-flex items-center justify-center text-red-400 hover:text-red-300 rounded-lg hover:bg-red-950/20 transition-all cursor-pointer disabled:opacity-40"
+                            >
+                              <span className="material-symbols-outlined text-xl">delete</span>
+                            </button>
+                          )}
+                        </td>
+
+                      </tr>
+                    )) : (
+                    <tr><td colSpan="5" className="p-8 text-center text-slate-500">No user accounts found.</td></tr>
+                  )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB: ACTIVITY LOG (admin only) */}
+        {activeTab === "audit" && isSuperAdmin && (
+          <div className="space-y-8 animate-fadeIn">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+              <div>
+                <h2 className="text-3xl font-black text-white">Activity Log</h2>
+                <p className="text-slate-400 text-sm mt-1">
+                  Every login, content change, and lead action — newest first (last 200).
+                </p>
+              </div>
+              <button
+                onClick={() => loadAuditLog()}
+                className="w-full sm:w-auto px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-blue-900/30 transition cursor-pointer"
+              >
+                Refresh
+              </button>
+            </div>
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+              <div className="hidden md:block w-full overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-800 bg-slate-900/80 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3.5 pl-6">Time</th>
+                      <th className="px-4 py-3.5">User</th>
+                      <th className="px-4 py-3.5">Action</th>
+                      <th className="px-4 py-3.5 pr-6">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 text-sm text-slate-300">
+                    {auditLog.length === 0 ? (
+                      <tr><td colSpan="4" className="p-8 text-center text-slate-500">No activity recorded yet.</td></tr>
+                    ) : auditLog.map(entry => (
+                      <tr key={entry.id} className="hover:bg-slate-800/20 transition-colors">
+                        <td className="p-4 pl-6 text-slate-400 whitespace-nowrap">{(entry.created_at || '').replace('T', ' ').slice(0, 19)}</td>
+                        <td className="p-4 font-bold text-white truncate max-w-[140px] sm:max-w-none">{entry.username}</td>
+                        <td className="px-4 py-3.5">
+                          <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                            String(entry.action).includes('delete') ? 'bg-red-400 text-slate-950' :
+                            String(entry.action).includes('login') ? 'bg-blue-400 text-slate-950' :
+                            String(entry.action).includes('user.') ? 'bg-purple-400 text-slate-950' :
+                            'bg-emerald-400 text-slate-950'
+                          }`}>
+                            {entry.action}
+                          </span>
+                        </td>
+                        <td className="p-4 text-slate-400">
+                          {entry.entity ? `${entry.entity}#${entry.entity_id} ` : ''}
+                          <span className="text-slate-500">{entry.detail || ''}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile: stacked activity cards */}
+              <div className="md:hidden divide-y divide-slate-800/60">
+                {auditLog.length === 0 ? (
+                  <p className="p-8 text-center text-slate-500 text-sm">No activity recorded yet.</p>
+                ) : auditLog.map(entry => (
+                  <div key={entry.id} className="p-4 space-y-2 border-b border-slate-800/60 last:border-b-0">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs text-slate-400 whitespace-nowrap">{(entry.created_at || '').replace('T', ' ').slice(0, 19)}</span>
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                        String(entry.action).includes('delete') ? 'bg-red-400 text-slate-950' :
+                        String(entry.action).includes('login') ? 'bg-blue-400 text-slate-950' :
+                        String(entry.action).includes('user.') ? 'bg-purple-400 text-slate-950' :
+                        'bg-emerald-400 text-slate-950'
+                      }`}>
+                        {entry.action}
+                      </span>
+                    </div>
+                    <p className="font-bold text-white text-sm truncate">{entry.username}</p>
+                    <p className="text-xs text-slate-500">
+                      {entry.entity ? `${entry.entity}#${entry.entity_id} ` : ''}
+                      <span>{entry.detail || ''}</span>
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </main>
+      </TabErrorBoundary>
+
+      {/* Toast stack + confirmation modal (outside the boundary so they always render) */}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
+
+      {/* OTP verification modal (email change) */}
+      {otpModal && (
+        <div className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl">
+            <div className="text-center mb-6">
+              <span className="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center bg-blue-500/10 text-blue-400">
+                <MailCheck className="w-6 h-6" />
+              </span>
+              <h3 className="font-bold text-white text-lg">Verify Your New Email</h3>
+              <p className="text-slate-400 text-sm mt-1">
+                Enter the 6-digit code sent to{" "}
+                <span className="text-white font-semibold">{otpModal.newEmail}</span>
+              </p>
+            </div>
+
+            {otpMsg.text && (
+              <div className={`mb-4 p-3 rounded-xl text-sm ${
+                otpMsg.type === "success" ? "bg-emerald-950/50 border border-emerald-500/30 text-emerald-200" : "bg-red-950/50 border border-red-500/30 text-red-200"
+              }`}>
+                {otpMsg.text}
+              </div>
+            )}
+
+            <form onSubmit={handleVerifyEmailChange} className="space-y-5">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                autoFocus
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-3 text-center text-2xl font-bold tracking-[0.5em] text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                placeholder="000000"
+              />
+              <button
+                type="submit"
+                disabled={actionLoading || otpCode.length !== 6}
+                className="w-full sol-btn justify-center disabled:opacity-50"
+              >
+                Verify & Update Email
+              </button>
+              <div className="flex items-center justify-between text-sm">
+                <button
+                  type="button"
+                  onClick={handleResendOtp}
+                  disabled={actionLoading}
+                  className="text-[#7fb2dd] hover:text-white hover:underline transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Resend code
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOtpModal(null)}
+                  className="text-slate-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+              <p className="text-xs text-slate-500 text-center">The code expires in 10 minutes.</p>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* --- MODAL DIALOGS --- */}
       {activeModal && (
@@ -1300,37 +2358,37 @@ export default function Admin() {
 
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Full Name *</label>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Full Name *</label>
                     <input
                       type="text"
                       required
                       value={selectedItem.name}
                       onChange={(e) => setSelectedItem(prev => ({ ...prev, name: e.target.value }))}
-                      className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                       placeholder="e.g. John Doe"
                     />
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Email *</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Email *</label>
                       <input
                         type="email"
                         required
                         value={selectedItem.email}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, email: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                         placeholder="your@email.com"
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Phone *</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Phone *</label>
                       <input
                         type="tel"
                         required
                         value={selectedItem.phone}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, phone: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                         placeholder="+880 1XXX XXXXXX"
                       />
                     </div>
@@ -1338,34 +2396,34 @@ export default function Admin() {
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Country of Interest</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Country of Interest</label>
                       <input
                         type="text"
                         value={selectedItem.country_interest || ""}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, country_interest: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                         placeholder="e.g. Canada"
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Service Interest</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Service Interest</label>
                       <input
                         type="text"
                         value={selectedItem.service_interest || ""}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, service_interest: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                         placeholder="e.g. Study Abroad"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Message / Notes</label>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Message / Notes</label>
                     <textarea
                       rows="3"
                       value={selectedItem.message || ""}
                       onChange={(e) => setSelectedItem(prev => ({ ...prev, message: e.target.value }))}
-                      className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+                      className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition resize-none"
                       placeholder="Any notes about this contact..."
                     />
                   </div>
@@ -1443,7 +2501,7 @@ export default function Admin() {
                       aria-label="Pipeline status for the selected lead"
                       value={selectedItem.status}
                       disabled={actionLoading}
-                      onChange={(e) => handleUpdateLeadStatus(selectedItem.id, e.target.value)}
+                      onChange={(e) => handleUpdateLeadStatus(selectedItem.id, e.target.value, selectedItem.version)}
                       className="px-3 py-1.5 bg-slate-950 text-white rounded-lg text-sm font-bold border border-slate-800 outline-none capitalize cursor-pointer"
                     >
                       <option value="new">New</option>
@@ -1453,12 +2511,12 @@ export default function Admin() {
                     </select>
                   </div>
 
-                  <button
+                  {isSuperAdmin && (<button
                     onClick={() => handleDeleteLead(selectedItem.id)}
                     className="bg-red-950/20 text-red-400 border border-red-500/10 px-4 py-2 rounded-xl text-sm font-bold hover:bg-red-950/40 hover:text-red-300 transition-all cursor-pointer"
                   >
                     Delete Lead
-                  </button>
+                  </button>)}
                 </div>
               </div>
             )}
@@ -1476,49 +2534,49 @@ export default function Admin() {
 
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Service Title</label>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Service Title</label>
                     <input
                       type="text"
                       required
                       value={selectedItem.title}
                       onChange={(e) => setSelectedItem(prev => ({ ...prev, title: e.target.value }))}
-                      className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                       placeholder="e.g. Study Abroad Guidance"
                     />
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Icon ID (Material Icon)</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Icon ID (Material Icon)</label>
                       <input
                         type="text"
                         required
                         value={selectedItem.icon}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, icon: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                         placeholder="e.g. school, public, work"
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Display Order</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Display Order</label>
                       <input
                         type="number"
                         required
                         value={selectedItem.display_order}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, display_order: parseInt(e.target.value) }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Description</label>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Description</label>
                     <textarea
                       required
                       rows="4"
                       value={selectedItem.description}
                       onChange={(e) => setSelectedItem(prev => ({ ...prev, description: e.target.value }))}
-                      className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+                      className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition resize-none"
                       placeholder="Enter a brief description of this service..."
                     />
                   </div>
@@ -1557,24 +2615,24 @@ export default function Admin() {
                 <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
                   <div className="grid grid-cols-3 gap-4">
                     <div className="col-span-2">
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Country Name</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Country Name</label>
                       <input
                         type="text"
                         required
                         value={selectedItem.name}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, name: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                         placeholder="e.g. Australia"
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Flag Emoji</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Flag Emoji</label>
                       <input
                         type="text"
                         required
                         value={selectedItem.flag_url}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, flag_url: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-center text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-center text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                         placeholder="e.g. 🇦🇺"
                       />
                     </div>
@@ -1582,36 +2640,36 @@ export default function Admin() {
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Slug Route</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Slug Route</label>
                       <input
                         type="text"
                         required
                         value={selectedItem.route}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, route: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                         placeholder="e.g. /destination/australia"
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Display Order</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Display Order</label>
                       <input
                         type="number"
                         required
                         value={selectedItem.display_order}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, display_order: parseInt(e.target.value) }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Banner Image URL</label>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Banner Image URL</label>
                     <input
                       type="url"
                       required
                       value={selectedItem.image_url}
                       onChange={(e) => setSelectedItem(prev => ({ ...prev, image_url: e.target.value }))}
-                      className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                       placeholder="https://images.unsplash.com/..."
                     />
                     <UploadButton
@@ -1625,46 +2683,46 @@ export default function Admin() {
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Cost Info</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Cost Info</label>
                       <input
                         type="text"
                         value={selectedItem.cost_info}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, cost_info: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                         placeholder="e.g. 20k - 40k AUD/yr"
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Visa Info</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Visa Info</label>
                       <input
                         type="text"
                         value={selectedItem.visa_info}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, visa_info: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                         placeholder="e.g. Subclass 500"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Popular Courses (Comma-separated)</label>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Popular Courses (Comma-separated)</label>
                     <input
                       type="text"
                       value={Array.isArray(selectedItem.popular_courses) ? selectedItem.popular_courses.join(", ") : selectedItem.popular_courses}
                       onChange={(e) => setSelectedItem(prev => ({ ...prev, popular_courses: e.target.value }))}
-                      className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                       placeholder="e.g. IT, Business, Arts"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Short Description</label>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Short Description</label>
                     <textarea
                       required
                       rows="3"
                       value={selectedItem.description}
                       onChange={(e) => setSelectedItem(prev => ({ ...prev, description: e.target.value }))}
-                      className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+                      className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition resize-none"
                       placeholder="Provide brief details on study environment..."
                     />
                   </div>
@@ -1713,50 +2771,50 @@ export default function Admin() {
 
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Student Name</label>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Student Name</label>
                     <input
                       type="text"
                       required
                       value={selectedItem.student_name}
                       onChange={(e) => setSelectedItem(prev => ({ ...prev, student_name: e.target.value }))}
-                      className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                       placeholder="e.g. Rahim Ahmed"
                     />
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">University Name</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">University Name</label>
                       <input
                         type="text"
                         required
                         value={selectedItem.university}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, university: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                         placeholder="e.g. University of Melbourne"
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Destination Country</label>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Destination Country</label>
                       <input
                         type="text"
                         required
                         value={selectedItem.country}
                         onChange={(e) => setSelectedItem(prev => ({ ...prev, country: e.target.value }))}
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                         placeholder="e.g. Australia"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Photo URL</label>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Photo URL</label>
                     <input
                       type="url"
                       required
                       value={selectedItem.photo_url}
                       onChange={(e) => setSelectedItem(prev => ({ ...prev, photo_url: e.target.value }))}
-                      className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                       placeholder="https://images.unsplash.com/..."
                     />
                     <UploadButton
@@ -1771,12 +2829,12 @@ export default function Admin() {
                   <div>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <label htmlFor="t-rating" className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Rating (1-5)</label>
+                        <label htmlFor="t-rating" className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Rating (1-5)</label>
                         <select
                           id="t-rating"
                           value={selectedItem.rating ?? 5}
                           onChange={(e) => setSelectedItem(prev => ({ ...prev, rating: Number(e.target.value) }))}
-                          className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                          className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition cursor-pointer"
                         >
                           {[5, 4, 3, 2, 1].map(n => (
                             <option key={n} value={n}>{n} star{n > 1 ? "s" : ""}</option>
@@ -1784,7 +2842,7 @@ export default function Admin() {
                         </select>
                       </div>
                       <div>
-                        <span className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Visibility</span>
+                        <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Visibility</span>
                         <button
                           type="button"
                           onClick={() => setSelectedItem(prev => ({ ...prev, is_featured: !prev.is_featured }))}
@@ -1811,13 +2869,13 @@ export default function Admin() {
                       </div>
                     </div>
 
-                    <label className="block text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Quote (Review Text)</label>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Quote (Review Text)</label>
                     <textarea
                       required
                       rows="4"
                       value={selectedItem.quote}
                       onChange={(e) => setSelectedItem(prev => ({ ...prev, quote: e.target.value }))}
-                      className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+                      className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition resize-none"
                       placeholder="Paste student review text here..."
                     />
                   </div>

@@ -9,7 +9,7 @@
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth_check.php';
-require_auth();
+require_auth('counselor');
 
 header('Content-Type: application/json');
 
@@ -50,6 +50,17 @@ if (!in_array($mime, $allowed)) {
     http_response_code(415);
     echo json_encode(["error" => "Unsupported file type. Use JPG, PNG, WEBP, or GIF."]);
     exit();
+}
+
+// Second opinion with the legacy magic-byte prober (defence in depth — both
+// probers must agree the content really is an allowed image type)
+if (function_exists('mime_content_type')) {
+    $mime2 = mime_content_type($file['tmp_name']);
+    if ($mime2 && !in_array($mime2, $allowed, true)) {
+        http_response_code(415);
+        echo json_encode(["error" => "Unsupported file type. Use JPG, PNG, WEBP, or GIF."]);
+        exit();
+    }
 }
 
 // Decompression-bomb guard: reject oversized pixel dimensions before GD

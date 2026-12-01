@@ -309,6 +309,7 @@ async function request(url, options = {}) {
   try {
     const res = await fetch(url, {
       ...options,
+      credentials: 'include', // critical: sends the PHP session cookie
       headers: {
         'Content-Type': 'application/json',
         ...options.headers,
@@ -459,16 +460,75 @@ export const api = {
     return await request(`${API_BASE}/leads.php`);
   },
 
-  async updateLeadStatus(id, status) {
+  async updateLeadStatus(id, status, version) {
     return await request(`${API_BASE}/leads.php?action=update_status`, {
       method: 'POST',
-      body: JSON.stringify({ id, status })
+      body: JSON.stringify({ id, status, version })
     });
   },
 
   async deleteLead(id) {
     return await request(`${API_BASE}/leads.php?id=${id}`, {
       method: 'DELETE'
+    });
+  },
+
+  // ── Multi-user management (Phase 1) ──────────────────────────────────────
+  async fetchUsers() {
+    return await request(`${API_BASE}/users.php`);
+  },
+
+  async deleteUser(userId) {
+    return await request(`${API_BASE}/users.php?id=${userId}`, { method: 'DELETE' });
+  },
+
+  async createUser({ full_name, email, password, role }) {
+    return await request(`${API_BASE}/users.php?action=create`, {
+      method: 'POST',
+      body: JSON.stringify({ full_name, email, password, role })
+    });
+  },
+
+  async resetUserPassword(userId, password) {
+    return await request(`${API_BASE}/users.php?action=reset_password`, {
+      method: 'POST',
+      body: JSON.stringify({ user_id: userId, password })
+    });
+  },
+
+  async changeOwnPassword(old_password, new_password) {
+    return await request(`${API_BASE}/users.php?action=change_password`, {
+      method: 'POST',
+      body: JSON.stringify({ old_password, new_password })
+    });
+  },
+
+  async fetchAuditLog(limit = 200) {
+    return await request(`${API_BASE}/audit.php?limit=${limit}`);
+  },
+
+  async fetchProfile() {
+    return await request(`${API_BASE}/profile.php`);
+  },
+
+  async requestEmailChange(new_email) {
+    return await request(`${API_BASE}/profile.php`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'request_email_change', new_email })
+    });
+  },
+
+  async verifyEmailChange(code) {
+    return await request(`${API_BASE}/profile.php`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'verify_email_change', code })
+    });
+  },
+
+  async updateProfilePassword(current_password, new_password, confirm_password) {
+    return await request(`${API_BASE}/profile.php`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'change_password', current_password, new_password, confirm_password })
     });
   },
 
@@ -481,10 +541,24 @@ export const api = {
     }
   },
 
-  async login(username, password) {
+  async login(email, password) {
     return await request(`${API_BASE}/auth.php`, {
       method: 'POST',
-      body: JSON.stringify({ username, password })
+      body: JSON.stringify({ email, password })
+    });
+  },
+
+  async forgotPassword(email) {
+    return await request(`${API_BASE}/forgot_password.php`, {
+      method: 'POST',
+      body: JSON.stringify({ email })
+    });
+  },
+
+  async resetPassword(token, new_password, confirm_password) {
+    return await request(`${API_BASE}/reset_password.php`, {
+      method: 'POST',
+      body: JSON.stringify({ token, new_password, confirm_password })
     });
   },
 

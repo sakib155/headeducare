@@ -1,11 +1,14 @@
 <?php
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth_check.php';
+require_once __DIR__ . '/migrate.php';
+require_once __DIR__ . '/audit.php';
 
 header('Content-Type: application/json');
 
 $method = $_SERVER['REQUEST_METHOD'];
 $db = Database::getConnection();
+ensure_multiuser_schema($db);
 
 if ($method === 'GET') {
     // Fetch all settings
@@ -22,7 +25,7 @@ if ($method === 'GET') {
 
 } elseif ($method === 'POST') {
     // Bulk update settings
-    require_auth();
+    require_auth('super_admin');
 
     $input = json_decode(file_get_contents('php://input'), true);
     

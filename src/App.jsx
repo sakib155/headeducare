@@ -99,6 +99,7 @@ export default function App() {
       <main id="main-content">
       <Routes>
         <Route path="/admin" element={<Admin />} />
+        <Route path="/admin/reset-password" element={<Admin />} />
         <Route path="/" element={<AutoSeo faqItems={homeFaqs}><Home /></AutoSeo>} />
         <Route path="/about" element={<AutoSeo><About /></AutoSeo>} />
         <Route path="/about/our-people" element={<AutoSeo><OurPeople /></AutoSeo>} />

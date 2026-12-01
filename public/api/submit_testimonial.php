@@ -19,9 +19,18 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 require_once __DIR__ . '/rate_limit.php';
 $db = Database::getConnection();
-if (!rate_limit_check($db, 'testimonial', 3, 3600)) {
+
+// Logged-in admins bypass the public rate limit entirely (testing + moderation)
+$is_admin = isset($_SESSION['user_id']);
+
+$TESTIMONIAL_MAX = 10;        // submissions per IP per hour (public visitors)
+$TESTIMONIAL_WINDOW = 3600;   // 1 hour
+
+if (!$is_admin && !rate_limit_check($db, 'testimonial', $TESTIMONIAL_MAX, $TESTIMONIAL_WINDOW)) {
+    $secs = rate_limit_remaining_seconds($TESTIMONIAL_WINDOW);
+    $mins = max(1, (int) ceil($secs / 60));
     http_response_code(429);
-    echo json_encode(["error" => "Too many submissions. Please try again later."]);
+    echo json_encode(["error" => "Too many submissions. Please wait {$mins} minute" . ($mins > 1 ? 's' : '') . " before trying again."]);
     exit();
 }
 
@@ -52,8 +61,8 @@ if (mb_strlen($quote) > 1500) {
 $photo_url = '';
 if (!empty($input['photo_base64'])) {
     $dataUrl = $input['photo_base64'];
-    if (preg_match('/^data:image\/(jpeg|png|webp|gif);base64,(.+)$/i', $dataUrl, $m)) {
-        $mime = 'image/' . strtolower($m['mime'] === 'jpeg' ? 'jpeg' : $m['mime']);
+    if (preg_match('/^data:image\/(jpe?g|png|webp|gif);base64,(.+)$/i', $dataUrl, $m)) {
+        $mime = 'image/' . strtolower($m[1] === 'jpg' ? 'jpeg' : $m[1]);
         $raw = base64_decode(str_replace(' ', '+', $m[2]));
         if ($raw === false || strlen($raw) > 15 * 1024 * 1024) {
             http_response_code(413);
@@ -63,28 +72,28 @@ if (!empty($input['photo_base64'])) {
         $tmpFile = tempnam(sys_get_temp_dir(), 'ts_');
         file_put_contents($tmpFile, $raw);
 
+        // Headroom for GD decode of large photos (best effort on shared hosts)
+        @ini_set('memory_limit', '512M');
+
         // Decompression-bomb guard: reject oversized pixel dimensions
         // BEFORE handing the data to GD (which allocates W x H x 4 bytes)
         $dim = @getimagesize($tmpFile);
-        if ($dim && ($dim[0] > 6000 || $dim[1] > 6000)) {
+        if ($dim && ($dim[0] > 4500 || $dim[1] > 4500)) {
             unlink($tmpFile);
             http_response_code(422);
             echo json_encode(["error" => "Image dimensions too large."]);
             exit();
         }
 
-        switch ($mime) {
-            case 'image/jpeg': $src = @imagecreatefromjpeg($tmpFile); break;
-            case 'image/png':  $src = @imagecreatefrompng($tmpFile);  break;
-            case 'image/webp': $src = @imagecreatefromwebp($tmpFile);  break;
-            case 'image/gif':  $src = @imagecreatefromgif($tmpFile);   break;
-            default:           $src = false;
-        }
+        // imagecreatefromstring() auto-detects the format — more tolerant
+        // than per-format decoders for unusual (but valid) JPEG variants
+        // such as progressive or CMYK-encoded exports.
+        $src = @imagecreatefromstring($raw);
         unlink($tmpFile);
 
         if (!$src) {
             http_response_code(400);
-            echo json_encode(["error" => "Could not read the photo file."]);
+            echo json_encode(["error" => "Could not read the photo file. Please try a different image (JPG or PNG)."]);
             exit();
         }
 
@@ -104,14 +113,14 @@ if (!empty($input['photo_base64'])) {
 
         $uploadsDir = __DIR__ . '/../uploads';
         if (!is_dir($uploadsDir)) @mkdir($uploadsDir, 0755, true);
-        $name = 't_' . uniqid('', true) . '.jpg';
+        $name = 't_' . uniqid('', true) . '.png';
         $outPath = $uploadsDir . '/' . $name;
 
         $white = imagecreatetruecolor($TARGET, $TARGET);
         $whiteFill = imagecolorallocate($white, 255, 255, 255);
         imagefill($white, 0, 0, $whiteFill);
         imagecopy($white, $dst, 0, 0, 0, 0, $TARGET, $TARGET);
-        $ok = imagejpeg($white, $outPath, 85);
+        $ok = imagepng($white, $outPath, 6);
 
         imagedestroy($src); imagedestroy($dst); imagedestroy($white);
 

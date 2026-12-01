@@ -1,11 +1,14 @@
 <?php
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth_check.php';
+require_once __DIR__ . '/migrate.php';
+require_once __DIR__ . '/audit.php';
 
 header('Content-Type: application/json');
 
 $method = $_SERVER['REQUEST_METHOD'];
 $db = Database::getConnection();
+ensure_multiuser_schema($db);
 
 if ($method === 'GET') {
     // Fetch all active/ordered countries
@@ -27,7 +30,7 @@ if ($method === 'GET') {
 
 } elseif ($method === 'POST') {
     // Add or Update country
-    require_auth();
+    require_auth('counselor');
 
     $input = json_decode(file_get_contents('php://input'), true);
     $id = isset($input['id']) ? intval($input['id']) : 0;
@@ -62,17 +65,20 @@ if ($method === 'GET') {
         // Update
         $stmt = $db->prepare("UPDATE countries SET name = ?, flag_url = ?, image_url = ?, route = ?, description = ?, cost_info = ?, visa_info = ?, popular_courses = ?, is_active = ?, display_order = ? WHERE id = ?");
         $stmt->execute([$name, $flag_url, $image_url, $route, $description, $cost_info, $visa_info, $popular_courses, $is_active, $display_order, $id]);
+        audit($db, "country.updated", "countries", $id, ["name" => $name]);
         echo json_encode(["message" => "Country updated successfully", "id" => $id]);
     } else {
         // Create
         $stmt = $db->prepare("INSERT INTO countries (name, flag_url, image_url, route, description, cost_info, visa_info, popular_courses, is_active, display_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $stmt->execute([$name, $flag_url, $image_url, $route, $description, $cost_info, $visa_info, $popular_courses, $is_active, $display_order]);
-        echo json_encode(["message" => "Country created successfully", "id" => $db->lastInsertId()]);
+        $newId = (int) $db->lastInsertId();
+        audit($db, "country.created", "countries", $newId, ["name" => $name]);
+        echo json_encode(["message" => "Country created successfully", "id" => $newId]);
     }
 
 } elseif ($method === 'DELETE') {
     // Delete country
-    require_auth();
+    require_auth('super_admin');
 
     $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
     if (!$id) {
@@ -83,6 +89,7 @@ if ($method === 'GET') {
 
     $stmt = $db->prepare("DELETE FROM countries WHERE id = ?");
     $stmt->execute([$id]);
+    audit($db, "country.deleted", "countries", $id);
     echo json_encode(["message" => "Country deleted successfully"]);
 
 } else {

@@ -52,7 +52,31 @@ export default function FreeConsultation() {
     e.preventDefault();
     setStatus("sending");
     try {
-      await api.submitLead(form);
+      // reCAPTCHA v3 token (site key is public by design)
+      let recaptcha_token = "";
+      const g = (
+        window as unknown as {
+          grecaptcha?: {
+            ready: (cb: () => void) => void;
+            execute: (
+              siteKey: string,
+              opts: { action: string },
+            ) => Promise<string>;
+          };
+        }
+      ).grecaptcha;
+      if (g) {
+        recaptcha_token = await new Promise<string>((resolve, reject) => {
+          g.ready(() =>
+            g
+              .execute("6LcI9jguAAAAABwNxD-TiPTmpoVe7s05nXTfIL00", {
+                action: "submit",
+              })
+              .then(resolve, reject),
+          );
+        });
+      }
+      await api.submitLead({ ...form, recaptcha_token });
       setStatus("success");
       setForm({
         name: "",
@@ -88,17 +112,18 @@ export default function FreeConsultation() {
   useEffect(() => {
     let attempts = 0;
     let landed = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const tick = () => {
       attempts++;
-      if (window.location.hash !== "#consultation-form") { clearInterval(timer); return; }
+      if (window.location.hash !== "#consultation-form") { if (timer) clearInterval(timer); return; }
       const el = formRef.current;
       if (!el) return;
       el.scrollIntoView({ behavior: "smooth", block: "start" });
       const top = el.getBoundingClientRect().top;
-      if ((top >= 60 && top <= 260) || attempts > 24) { landed = true; clearInterval(timer); triggerPulse(); }
+      if ((top >= 60 && top <= 260) || attempts > 24) { landed = true; if (timer) clearInterval(timer); triggerPulse(); }
     };
     tick();
-    const timer = setInterval(tick, 250);
+    timer = setInterval(tick, 250);
     const onHash = () => tick();
     window.addEventListener("hashchange", onHash);
     return () => {
@@ -397,9 +422,31 @@ export default function FreeConsultation() {
                   )}
                 </button>
 
+                <p className="mt-3 text-xs text-gray-500 text-center dark:text-gray-400">
+                  This site is protected by reCAPTCHA and the Google{" "}
+                  <a
+                    href="https://policies.google.com/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline hover:text-primary"
+                  >
+                    Privacy Policy
+                  </a>{" "}
+                  and{" "}
+                  <a
+                    href="https://policies.google.com/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline hover:text-primary"
+                  >
+                    Terms of Service
+                  </a>{" "}
+                  apply.
+                </p>
+
                 {status === "success" && (
                   <p className="mt-4 text-[#2b7bb9] font-semibold text-center">
-                    ✓ Booking confirmed! We'll contact you within 24 hours.
+                    ✓ Thank you! We received your details and will contact you shortly.
                   </p>
                 )}
                 {status === "error" && (
@@ -506,36 +553,93 @@ export default function FreeConsultation() {
           </h2>
 
           <div className="grid md:grid-cols-3 gap-8">
-            {[
-              {
-                icon: "call",
-                title: "Phone Call",
-                desc: "Schedule a direct call with our consultant.",
-              },
-              {
-                icon: "chat",
-                title: "WhatsApp",
-                desc: "Quick chat and guidance via WhatsApp.",
-              },
-              {
-                icon: "event",
-                title: "In-Person",
-                desc: "Visit our office for face-to-face consultation.",
-              },
-            ].map((item, i) => (
-              <div
-                key={i}
-                className="p-8 rounded-sm border border-gray-100 text-center"
+            {/* Card 1 — Phone Call */}
+            <div className="h-full flex flex-col items-center text-center p-8 rounded-sm bg-white dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 hover:shadow-lg transition-shadow">
+              <span className="material-symbols-outlined text-primary text-4xl mb-4">
+                call
+              </span>
+              <h3 className="font-bold text-xl mb-2 text-[#1a1a1a] dark:text-white">
+                Phone Call
+              </h3>
+              <p className="text-gray-600 dark:text-gray-400 mb-5">
+                Speak directly with our senior education consultants.
+              </p>
+              <a
+                href={`tel:${CONTACTS.hotline.tel}`}
+                className="text-lg font-bold text-[#204276] dark:text-[#7fb2dd] hover:underline"
               >
-                <span className="material-symbols-outlined text-primary text-4xl mb-4 block">
-                  {item.icon}
-                </span>
-                <h3 className="font-bold text-xl mb-2 text-[#1a1a1a] greyhome">
-                  {item.title}
-                </h3>
-                <p className="text-gray-600 dark:text-gray-400">{item.desc}</p>
-              </div>
-            ))}
+                {CONTACTS.hotline.display}
+              </a>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1.5 mb-6">
+                Other Lines:{" "}
+                <a href={`tel:${CONTACTS.alt1.tel}`} className="hover:underline">
+                  {CONTACTS.alt1.display}
+                </a>
+                {" | "}
+                <a href={`tel:${CONTACTS.alt2.tel}`} className="hover:underline">
+                  {CONTACTS.alt2.display}
+                </a>
+              </p>
+              <a
+                href={`tel:${CONTACTS.hotline.tel}`}
+                className="sol-btn mt-auto"
+              >
+                Call Now
+                <span className="material-symbols-outlined">arrow_forward</span>
+              </a>
+            </div>
+
+            {/* Card 2 — WhatsApp */}
+            <div className="h-full flex flex-col items-center text-center p-8 rounded-sm bg-white dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 hover:shadow-lg transition-shadow">
+              <span className="material-symbols-outlined text-primary text-4xl mb-4">
+                chat
+              </span>
+              <h3 className="font-bold text-xl mb-2 text-[#1a1a1a] dark:text-white">
+                WhatsApp
+              </h3>
+              <p className="text-gray-600 dark:text-gray-400 mb-5">
+                Fast-track guidance and document checklist on WhatsApp.
+              </p>
+              <a
+                href={CONTACTS.whatsapp.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-lg font-bold text-[#204276] dark:text-[#7fb2dd] hover:underline mb-6"
+              >
+                {CONTACTS.whatsapp.display}
+              </a>
+              <a
+                href={CONTACTS.whatsapp.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-auto inline-flex items-center gap-2.5 font-bold text-white bg-[#1e9e55] hover:bg-[#17834a] px-6 py-3 rounded-[3px] transition-colors"
+              >
+                Chat on WhatsApp
+                <span className="material-symbols-outlined">arrow_forward</span>
+              </a>
+            </div>
+
+            {/* Card 3 — In-Person */}
+            <div className="h-full flex flex-col items-center text-center p-8 rounded-sm bg-white dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 hover:shadow-lg transition-shadow">
+              <span className="material-symbols-outlined text-primary text-4xl mb-4">
+                event
+              </span>
+              <h3 className="font-bold text-xl mb-2 text-[#1a1a1a] dark:text-white">
+                In-Person Consultation
+              </h3>
+              <p className="text-gray-600 dark:text-gray-400 mb-5">
+                Sit down with a counselor for a face-to-face session.
+              </p>
+              <p className="font-semibold text-[#1a1a1a] dark:text-white">
+                44/16, 3rd Floor, West Panthapath, Dhaka - 1205
+              </p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1.5 mb-6">
+                Visiting Hours: 10:30 AM – 6:30 PM (Saturday to Thursday)
+              </p>
+              <span className="mt-auto inline-block px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 text-xs font-bold">
+                Walk-ins Welcome
+              </span>
+            </div>
           </div>
         </div>
       </section>

@@ -928,3 +928,18 @@ html::-webkit-scrollbar {
   border-color: #7fb2dd;
   box-shadow: 0 0 0 3px rgba(127, 178, 221, 0.22), 0 12px 40px rgba(0, 0, 0, 0.35);
 }
+
+/* reCAPTCHA v3 badge hidden (would clash with the WhatsApp widget).
+   Google's terms require the visible disclosure text near the form instead. */
+.grecaptcha-badge {
+  visibility: hidden;
+}
+
+/* Hide scrollbars on horizontally scrollable filter rows (mobile swipe) */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

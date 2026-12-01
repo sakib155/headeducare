@@ -14,6 +14,9 @@ class Database {
                     PDO::ATTR_EMULATE_PREPARES   => false,
                 ];
                 self::$conn = new PDO($dsn, DB_USER, DB_PASS, $options);
+                // Align MySQL session timezone with PHP (UTC) — NOW() and
+                // PHP time() must agree for expiry comparisons
+                self::$conn->exec("SET time_zone = '+00:00'");
             } catch (PDOException $e) {
                 // Generic error to client — never expose DB internals in production
                 http_response_code(500);

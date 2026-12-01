@@ -263,6 +263,10 @@ export const routeMeta = [
     keywords: ["US mentorship Bangladesh", "study in USA guidance", "American university application support"],
   }),
 
+  meta("/mentorship/usa", "US Mentorship Program", "Holistic Ivy League and elite college mentorship for Bangladeshi students aspiring to study in the United States. One-on-one guidance from strategy to acceptance.", {
+    keywords: ["US mentorship Bangladesh", "Ivy League mentorship", "study in USA guidance", "American university application support"],
+  }),
+
   meta("/services/general-documents-checklist", "Documents Checklist", "Complete documents checklist for Bangladeshi students preparing study abroad applications. Academic, financial, identity, and visa documents.", {
     keywords: ["study abroad documents checklist", "application documents Bangladesh", "visa required documents", "student paperwork"],
   }),
@@ -285,6 +289,10 @@ export const routeMeta = [
 
   meta("/mentorship/elite-school-admission", "Elite School Admission", "Expert guidance for elite US school and Ivy League admissions. Head Educare mentors Bangladeshi students through competitive application processes.", {
     keywords: ["Ivy League admission Bangladesh", "Harvard Yale Princeton", "elite US university application", "competitive college admission"],
+  }),
+
+  meta("/mentorship/russell-group-application", "Russell Group Application", "Specialized mentorship for admission to UK Russell Group universities. Head Educare guides Bangladeshi students through UCAS, personal statements, and offer selection.", {
+    keywords: ["Russell Group universities Bangladesh", "UK university application help", "UCAS application guidance", "study in UK consultancy"],
   }),
 
   meta("/mentorship/masters-mentorship-program", "Masters Mentorship", "Tailored mentorship for Bangladeshi students pursuing US graduate programs. Full support from program selection to interview preparation and funding.", {

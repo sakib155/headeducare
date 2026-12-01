@@ -391,7 +391,7 @@ export default function Disclaimer() {
                   Email
                 </p>
                 <p style={{ color: "#1a1a1a", fontWeight: 600 }}>
-                  info@headeducare.com
+                  applications@headeducare.com
                 </p>
               </div>
               <div

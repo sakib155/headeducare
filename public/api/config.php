@@ -4,6 +4,9 @@
 
 define('DB_HOST', 'localhost');
 define('DB_NAME', 'headeduc_headeducare');
+
+// reCAPTCHA v3 (secret used server-side only; the site key is public client code)
+define('RECAPTCHA_SECRET_KEY', '6LcI9jguAAAAAKHlz3-Wwk_fPO-2193Fe_ZMqpIK');
 define('DB_USER', 'headeduc');
 define('DB_PASS', '[J:8J4pS0xzd9G');
 
@@ -31,10 +34,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit();
 }
 
-// Session configuration
-ini_set('session.cookie_httponly', 1);
+// Timezone alignment — PHP and MySQL MUST agree on NOW() vs time()
+// (a mismatch caused premature password-reset expiry: MySQL wrote EST
+// while PHP compared in UTC — a 5-hour offset)
+date_default_timezone_set('UTC');
+
+// Session configuration — 12-hour admin session persistence
+$lifetime = 12 * 60 * 60; // 43200 seconds
+ini_set('session.gc_maxlifetime', $lifetime);
 ini_set('session.use_only_cookies', 1);
-ini_set('session.cookie_secure', 1);
-ini_set('session.cookie_samesite', 'Strict');
+session_set_cookie_params([
+    'lifetime' => $lifetime,
+    'path' => '/',
+    'secure' => true,
+    'httponly' => true,
+    'samesite' => 'Strict'
+]);
 
 session_start();

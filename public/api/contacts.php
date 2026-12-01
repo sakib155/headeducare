@@ -1,15 +1,19 @@
 <?php
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth_check.php';
+require_once __DIR__ . '/sanitize.php';
+require_once __DIR__ . '/migrate.php';
+require_once __DIR__ . '/audit.php';
 
 header('Content-Type: application/json');
 
 $method = $_SERVER['REQUEST_METHOD'];
 $db = Database::getConnection();
+ensure_multiuser_schema($db);
 
 if ($method === 'GET') {
     // Admin list of contacts with their linked lead (if any)
-    require_auth();
+    require_auth('counselor');
 
     $stmt = $db->query("
         SELECT c.*, l.id AS lead_id, l.status AS lead_status
@@ -23,7 +27,7 @@ if ($method === 'GET') {
 
 } elseif ($method === 'POST') {
     // Admin manually adds a contact (creates contact + a 'new' lead automatically)
-    require_auth();
+    require_auth('counselor');
 
     $input = json_decode(file_get_contents('php://input'), true);
 
@@ -33,12 +37,19 @@ if ($method === 'GET') {
         exit();
     }
 
-    $name = trim($input['name']);
-    $email = trim($input['email']);
-    $phone = trim($input['phone']);
-    $message = isset($input['message']) ? trim($input['message']) : null;
-    $country_interest = isset($input['country_interest']) ? trim($input['country_interest']) : null;
-    $service_interest = isset($input['service_interest']) ? trim($input['service_interest']) : null;
+    $name = sanitize_text($input['name'] ?? '', 120);
+    $email = isset($input['email']) ? trim(strtolower($input['email'])) : '';
+    $email = filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : '';
+    $phone = sanitize_text($input['phone'] ?? '', 40);
+    $message = sanitize_text($input['message'] ?? '', 2000) ?: null;
+    $country_interest = sanitize_text($input['country_interest'] ?? '', 120) ?: null;
+    $service_interest = sanitize_text($input['service_interest'] ?? '', 120) ?: null;
+
+    if (empty($email)) {
+        http_response_code(400);
+        echo json_encode(["error" => "A valid email address is required."]);
+        exit();
+    }
 
     $db->beginTransaction();
     try {
@@ -65,7 +76,7 @@ if ($method === 'GET') {
 
 } elseif ($method === 'DELETE') {
     // Admin delete contact (linked leads are removed by ON DELETE CASCADE)
-    require_auth();
+    require_auth('super_admin');
 
     $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
     if (!$id) {
@@ -77,6 +88,7 @@ if ($method === 'GET') {
     $stmt = $db->prepare("DELETE FROM contacts WHERE id = ?");
     $stmt->execute([$id]);
 
+    audit($db, "contact.deleted", "contacts", $id);
     echo json_encode(["message" => "Contact deleted successfully"]);
 
 } else {

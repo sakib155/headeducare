@@ -23,7 +23,7 @@ export default function TestimonialAvatar({ name, src, className = "w-12 h-12" }
         className={`${className} shrink-0 rounded-full bg-gradient-to-br from-[#204276] to-[#16325c] text-white flex items-center justify-center font-bold select-none`}
         aria-hidden="true"
       >
-        {initials || <span className="material-symbols-outlined text-base">person</span>}
+        {initials || "?"}
       </div>
     );
   }

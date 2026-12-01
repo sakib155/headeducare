@@ -748,7 +748,7 @@ export default function Courses() {
             </div>
             <div className="enroll-box srv-reveal">
               <span><Phone /> Contact: +8801910 833 888</span>
-              <span><Mail /> Email: info@headeducare.com</span>
+              <span><Mail /> Email: applications@headeducare.com</span>
               <span><MapPin /> Address: Dhaka, Bangladesh</span>
             </div>
           </div>
@@ -1003,7 +1003,7 @@ export default function Courses() {
             </div>
             <div className="enroll-box srv-reveal" style={{ marginTop: 24 }}>
               <span><Phone /> Contact: +8801910 833 888</span>
-              <span><Mail /> Email: info@headeducare.com</span>
+              <span><Mail /> Email: applications@headeducare.com</span>
               <span><MapPin /> Address: Dhaka, Bangladesh</span>
             </div>
           </div>

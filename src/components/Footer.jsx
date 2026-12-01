@@ -79,7 +79,12 @@ export default function Footer() {
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Mail size={15} className="mt-0.5 shrink-0 text-[#7fb2dd]" />
-                  <a href={`mailto:${CONTACTS.email}`} className="hover:text-white transition-colors">
+                  <a
+                    href={`https://mail.google.com/mail/?view=cm&fs=1&to=${CONTACTS.email}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-white hover:underline transition-colors"
+                  >
                     {CONTACTS.email}
                   </a>
                 </li>

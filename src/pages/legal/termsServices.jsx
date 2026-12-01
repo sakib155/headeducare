@@ -352,10 +352,10 @@ export default function TermsServices() {
                     }}
                   >
                     <a
-                      href="mailto:info@headeducare.com"
+                      href="mailto:applications@headeducare.com"
                       style={{ color: "#204276", fontWeight: 600 }}
                     >
-                      info@headeducare.com
+                      applications@headeducare.com
                     </a>
                   </p>
                 </div>
@@ -552,7 +552,7 @@ export default function TermsServices() {
                     style={{ color: "#204276", fontWeight: 600 }}
                     className="flex items-center gap-2"
                   >
-                    <MailCheck className="h-4 w-4" /> info@headeducare.com
+                    <MailCheck className="h-4 w-4" /> applications@headeducare.com
                   </span>
 
                   <span

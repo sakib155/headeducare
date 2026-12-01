@@ -1,11 +1,14 @@
 <?php
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth_check.php';
+require_once __DIR__ . '/migrate.php';
+require_once __DIR__ . '/audit.php';
 
 header('Content-Type: application/json');
 
 $method = $_SERVER['REQUEST_METHOD'];
 $db = Database::getConnection();
+ensure_multiuser_schema($db);
 
 // The rating column ships with migrate_testimonials_rating.sql. Probe it once
 // per request so the endpoint keeps working before AND after the migration.
@@ -36,7 +39,7 @@ if ($method === 'GET') {
     echo json_encode($testimonials);
 
 } elseif ($method === 'POST') {
-    require_auth();
+    require_auth('counselor');
 
     $input = json_decode(file_get_contents('php://input'), true);
     $id = isset($input['id']) ? intval($input['id']) : 0;
@@ -46,6 +49,7 @@ if ($method === 'GET') {
     if ($id > 0 && isset($input['is_featured']) && !isset($input['student_name'])) {
         $stmt = $db->prepare("UPDATE testimonials SET is_featured = ? WHERE id = ?");
         $stmt->execute([$is_featured, $id]);
+        audit($db, "testimonial.visibility", "testimonials", $id, ["is_featured" => (bool)$is_featured]);
         echo json_encode(["message" => $is_featured ? "Review published" : "Review hidden", "id" => $id, "is_featured" => (bool)$is_featured]);
         exit();
     }
@@ -72,6 +76,7 @@ if ($method === 'GET') {
             $stmt = $db->prepare("UPDATE testimonials SET student_name = ?, photo_url = ?, university = ?, country = ?, quote = ?, is_featured = ? WHERE id = ?");
             $stmt->execute([$student_name, $photo_url, $university, $country, $quote, $is_featured, $id]);
         }
+        audit($db, "testimonial.updated", "testimonials", $id);
         echo json_encode(["message" => "Testimonial updated successfully", "id" => $id]);
     } else {
         // Create
@@ -82,12 +87,14 @@ if ($method === 'GET') {
             $stmt = $db->prepare("INSERT INTO testimonials (student_name, photo_url, university, country, quote, is_featured) VALUES (?, ?, ?, ?, ?, ?)");
             $stmt->execute([$student_name, $photo_url, $university, $country, $quote, $is_featured]);
         }
-        echo json_encode(["message" => "Testimonial created successfully", "id" => $db->lastInsertId()]);
+        $newId = (int) $db->lastInsertId();
+        audit($db, "testimonial.created", "testimonials", $newId);
+        echo json_encode(["message" => "Testimonial created successfully", "id" => $newId]);
     }
 
 } elseif ($method === 'DELETE') {
     // Delete testimonial
-    require_auth();
+    require_auth('super_admin');
 
     $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
     if (!$id) {
@@ -98,6 +105,7 @@ if ($method === 'GET') {
 
     $stmt = $db->prepare("DELETE FROM testimonials WHERE id = ?");
     $stmt->execute([$id]);
+    audit($db, "testimonial.deleted", "testimonials", $id);
     echo json_encode(["message" => "Testimonial deleted successfully"]);
 
 } else {
