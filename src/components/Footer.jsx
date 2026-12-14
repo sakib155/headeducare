@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { Facebook, Instagram, Linkedin, Youtube, Phone, Mail, Clock } from "lucide-react";
 import { CONTACTS } from "../data/contact";
 
-// Inline TikTok icon component (lucide-react does not have TikTok built-in)
+// Inline TikTok icon component
 function TikTokIcon({ size = 17 }) {
   return (
     <svg
@@ -24,18 +24,25 @@ export default function Footer() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-8">
             
-            {/* Brand Column (3 of 12 cols = 25% width) */}
+            {/* Brand Column */}
             <div className="sm:col-span-2 lg:col-span-3">
               <Link to="/" className="inline-block mb-5">
-                <img src="/HEAD_horizontal.png" alt="Head Educare" className="h-10 w-auto" />
+                {/* Logo increased to h-12 (mobile) and h-14 (desktop) */}
+                <img 
+                  src="/HEAD_horizontal.png" 
+                  alt="Head Educare" 
+                  className="h-12 md:h-14 w-auto object-contain" 
+                />
               </Link>
-              <p className="text-white/70 text-sm leading-relaxed mb-6 max-w-sm">
+
+              {/* Text wrapped cleanly with max-w-[260px] */}
+              <p className="text-white/70 text-sm leading-relaxed mb-6 max-w-[260px] text-balance">
                 Premier education and migration consultancy providing professional
                 advice and support for international students. Your trusted
                 partner for global education.
               </p>
 
-              {/* 5 Social Media Icons in a single line */}
+              {/* Social Media Links */}
               <div className="flex items-center gap-2">
                 <a
                   href="https://www.facebook.com/profile.php?id=61588035132176"
@@ -89,7 +96,7 @@ export default function Footer() {
               </div>
             </div>
 
-            {/* Contact Column (3 of 12 cols = 25% width) */}
+            {/* Contact */}
             <div className="sm:col-span-2 lg:col-span-3">
               <h4 className="font-semibold text-white mb-4">Contact</h4>
               <hr className="sol-separator-left !w-10 !h-px bg-white/40 mb-5" />
@@ -138,7 +145,7 @@ export default function Footer() {
               </ul>
             </div>
 
-            {/* Quick Links Column (2 of 12 cols = 16.7% width) */}
+            {/* Quick Links */}
             <div className="lg:col-span-2">
               <h4 className="font-semibold text-white mb-4">Quick Links</h4>
               <hr className="sol-separator-left !w-10 !h-px bg-white/40 mb-5" />
@@ -150,7 +157,7 @@ export default function Footer() {
               </ul>
             </div>
 
-            {/* Countries Column (2 of 12 cols = 16.7% width) */}
+            {/* Countries */}
             <div className="lg:col-span-2">
               <h4 className="font-semibold text-white mb-4">Countries</h4>
               <hr className="sol-separator-left !w-10 !h-px bg-white/40 mb-5" />
@@ -163,7 +170,7 @@ export default function Footer() {
               </ul>
             </div>
 
-            {/* Legal Column (2 of 12 cols = 16.7% width) */}
+            {/* Legal */}
             <div className="lg:col-span-2">
               <h4 className="font-semibold text-white mb-4">Legal</h4>
               <hr className="sol-separator-left !w-10 !h-px bg-white/40 mb-5" />
