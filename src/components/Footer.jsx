@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
-import { Facebook, Instagram, Linkedin, Youtube, Phone, Mail, Clock, MessageCircle } from "lucide-react";
+import { Facebook, Instagram, Linkedin, Youtube, Phone, Mail, Clock } from "lucide-react";
 import { CONTACTS } from "../data/contact";
 
-// Inline TikTok icon component since lucide-react does not bundle TikTok
+// Inline TikTok icon component (lucide-react does not have TikTok built-in)
 function TikTokIcon({ size = 17 }) {
   return (
     <svg
@@ -22,79 +22,75 @@ export default function Footer() {
       {/* ── Link columns ── */}
       <div className="bg-[#0f203c] text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-10">
-            {/* Brand */}
-            <div className="col-span-2 md:col-span-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-8">
+            
+            {/* Brand Column (3 of 12 cols = 25% width) */}
+            <div className="sm:col-span-2 lg:col-span-3">
               <Link to="/" className="inline-block mb-5">
                 <img src="/HEAD_horizontal.png" alt="Head Educare" className="h-10 w-auto" />
               </Link>
-              <p className="text-white/70 text-sm leading-relaxed mb-6">
+              <p className="text-white/70 text-sm leading-relaxed mb-6 max-w-sm">
                 Premier education and migration consultancy providing professional
                 advice and support for international students. Your trusted
                 partner for global education.
               </p>
-              
-              {/* Social Media Links */}
-              <div className="flex flex-wrap gap-2.5">
-                {/* Facebook */}
+
+              {/* 5 Social Media Icons in a single line */}
+              <div className="flex items-center gap-2">
                 <a
                   href="https://www.facebook.com/profile.php?id=61588035132176"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Facebook"
-                  className="w-9 h-9 flex items-center justify-center border border-white/30 text-white/80 hover:bg-white hover:text-[#204276] transition-colors"
+                  className="w-9 h-9 shrink-0 flex items-center justify-center border border-white/30 text-white/80 hover:bg-white hover:text-[#204276] transition-colors"
                 >
                   <Facebook size={17} />
                 </a>
 
-                {/* Instagram */}
                 <a
                   href="https://www.instagram.com/headeducare.bd/"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Instagram"
-                  className="w-9 h-9 flex items-center justify-center border border-white/30 text-white/80 hover:bg-white hover:text-[#204276] transition-colors"
+                  className="w-9 h-9 shrink-0 flex items-center justify-center border border-white/30 text-white/80 hover:bg-white hover:text-[#204276] transition-colors"
                 >
                   <Instagram size={17} />
                 </a>
 
-                {/* TikTok */}
                 <a
                   href="https://www.tiktok.com/@headeducare"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="TikTok"
-                  className="w-9 h-9 flex items-center justify-center border border-white/30 text-white/80 hover:bg-white hover:text-[#204276] transition-colors"
+                  className="w-9 h-9 shrink-0 flex items-center justify-center border border-white/30 text-white/80 hover:bg-white hover:text-[#204276] transition-colors"
                 >
                   <TikTokIcon size={17} />
                 </a>
 
-                {/* YouTube */}
                 <a
                   href="https://www.youtube.com/@HeadEducare-m2z"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="YouTube"
-                  className="w-9 h-9 flex items-center justify-center border border-white/30 text-white/80 hover:bg-white hover:text-[#204276] transition-colors"
+                  className="w-9 h-9 shrink-0 flex items-center justify-center border border-white/30 text-white/80 hover:bg-white hover:text-[#204276] transition-colors"
                 >
                   <Youtube size={17} />
                 </a>
 
-                {/* LinkedIn */}
                 <a
                   href="https://www.linkedin.com/in/head-educare-484976455/"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="LinkedIn"
-                  className="w-9 h-9 flex items-center justify-center border border-white/30 text-white/80 hover:bg-white hover:text-[#204276] transition-colors"
+                  className="w-9 h-9 shrink-0 flex items-center justify-center border border-white/30 text-white/80 hover:bg-white hover:text-[#204276] transition-colors"
                 >
                   <Linkedin size={17} />
                 </a>
               </div>
             </div>
 
-            {/* Contact */}
-            <div>
+            {/* Contact Column (3 of 12 cols = 25% width) */}
+            <div className="sm:col-span-2 lg:col-span-3">
               <h4 className="font-semibold text-white mb-4">Contact</h4>
               <hr className="sol-separator-left !w-10 !h-px bg-white/40 mb-5" />
               <ul className="space-y-4 text-sm text-white/70">
@@ -142,8 +138,8 @@ export default function Footer() {
               </ul>
             </div>
 
-            {/* Quick Links */}
-            <div>
+            {/* Quick Links Column (2 of 12 cols = 16.7% width) */}
+            <div className="lg:col-span-2">
               <h4 className="font-semibold text-white mb-4">Quick Links</h4>
               <hr className="sol-separator-left !w-10 !h-px bg-white/40 mb-5" />
               <ul className="space-y-3 text-sm text-white/70">
@@ -154,8 +150,8 @@ export default function Footer() {
               </ul>
             </div>
 
-            {/* Countries */}
-            <div>
+            {/* Countries Column (2 of 12 cols = 16.7% width) */}
+            <div className="lg:col-span-2">
               <h4 className="font-semibold text-white mb-4">Countries</h4>
               <hr className="sol-separator-left !w-10 !h-px bg-white/40 mb-5" />
               <ul className="space-y-3 text-sm text-white/70">
@@ -167,8 +163,8 @@ export default function Footer() {
               </ul>
             </div>
 
-            {/* Legal */}
-            <div>
+            {/* Legal Column (2 of 12 cols = 16.7% width) */}
+            <div className="lg:col-span-2">
               <h4 className="font-semibold text-white mb-4">Legal</h4>
               <hr className="sol-separator-left !w-10 !h-px bg-white/40 mb-5" />
               <ul className="space-y-3 text-sm text-white/70">
@@ -178,6 +174,7 @@ export default function Footer() {
                 <li><Link to="/legal/disclaimer" className="hover:text-white transition-colors">Disclaimer</Link></li>
               </ul>
             </div>
+
           </div>
         </div>
 
