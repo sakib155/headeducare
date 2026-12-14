@@ -27,6 +27,7 @@ export default function Footer() {
             {/* Brand Column */}
             <div className="sm:col-span-2 lg:col-span-3">
               <Link to="/" className="inline-block mb-5">
+                {/* Logo increased to h-12 (mobile) and h-14 (desktop) */}
                 <img 
                   src="/HEAD_horizontal.png" 
                   alt="Head Educare" 
@@ -34,8 +35,8 @@ export default function Footer() {
                 />
               </Link>
 
-              {/* Adjusted max-w to create a balanced square text format */}
-              <p className="text-white/70 text-sm leading-relaxed mb-6 max-w-[220px] text-balance">
+              {/* Text wrapped cleanly with max-w-[260px] */}
+              <p className="text-white/70 text-sm leading-relaxed mb-6 max-w-[260px] text-balance">
                 Premier education and migration consultancy providing professional
                 advice and support for international students. Your trusted
                 partner for global education.
