@@ -94,7 +94,7 @@ export default function Header({
                   <img
                     src="/HEAD_horizontal.png"
                     alt="Head Educare"
-                    className="h-full w-auto object-contain"
+                    className="h-full w-auto object-contain drop-shadow-[0_0_2px_rgba(255,255,255,0.9)] drop-shadow-[0_0_6px_rgba(255,255,255,0.4)]"
                   />
                 </div>
               </a>

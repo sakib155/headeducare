@@ -39,7 +39,7 @@ export function generateOrganizationSchema() {
     logo: "https://headedu.com/HEAD_horizontal.png",
     description: "Premier international education consultancy helping students pursue higher education across the globe.",
     sameAs: [
-      "https://facebook.com/headedu",
+      "https://www.facebook.com/share/1EWfFXbTpC/",
       "https://wa.me/8801910833888",
     ],
   };

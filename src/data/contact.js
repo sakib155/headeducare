@@ -11,4 +11,8 @@ export const CONTACTS = {
     number: "8801910833888",
   },
   email: "applications@headeducare.com",
+  social: {
+    facebook: "https://www.facebook.com/share/1EWfFXbTpC/?mibextid=wwXIfr",
+    instagram: "https://www.instagram.com/headeducare.bd?gwpx=cHdkbXdwdm80MWoz",
+  },
 };

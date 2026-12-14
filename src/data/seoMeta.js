@@ -84,7 +84,11 @@ export const routeMeta = [
       description: "Bangladesh's trusted education consultancy for international studies.",
       address: { "@type": "PostalAddress", ...SITE.address },
       contactPoint: { "@type": "ContactPoint", telephone: SITE.phone, contactType: "customer service" },
-      sameAs: [`https://wa.me/${SITE.phone.replace(/[^0-9]/g, "")}`, "https://facebook.com/headedu"],
+      sameAs: [
+        `https://wa.me/${SITE.phone.replace(/[^0-9]/g, "")}`,
+        "https://www.facebook.com/share/1EWfFXbTpC/",
+        "https://www.instagram.com/headeducare.bd",
+      ],
       areaServed: { "@type": "Country", name: "Bangladesh" },
     },
   }),

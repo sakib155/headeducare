@@ -1,6 +1,20 @@
 import { Link } from "react-router-dom";
-import { Facebook, Instagram, Linkedin, Phone, Mail, Clock, MessageCircle } from "lucide-react";
+import { Facebook, Instagram, Linkedin, Youtube, Phone, Mail, Clock, MessageCircle } from "lucide-react";
 import { CONTACTS } from "../data/contact";
+
+// Inline TikTok icon component since lucide-react does not bundle TikTok
+function TikTokIcon({ size = 17 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+    >
+      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298-.002.595.042.88.13V9.4a6.33 6.33 0 0 0-1-.08A6.34 6.34 0 0 0 3 15.66a6.34 6.34 0 0 0 10.86 4.43 6.3 6.3 0 0 0 1.86-4.43V8.81a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-.9-.24z" />
+    </svg>
+  );
+}
 
 export default function Footer() {
   return (
@@ -19,9 +33,12 @@ export default function Footer() {
                 advice and support for international students. Your trusted
                 partner for global education.
               </p>
-              <div className="flex gap-3">
+              
+              {/* Social Media Links */}
+              <div className="flex flex-wrap gap-2.5">
+                {/* Facebook */}
                 <a
-                  href="https://facebook.com"
+                  href="https://www.facebook.com/profile.php?id=61588035132176"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Facebook"
@@ -29,8 +46,10 @@ export default function Footer() {
                 >
                   <Facebook size={17} />
                 </a>
+
+                {/* Instagram */}
                 <a
-                  href="https://instagram.com"
+                  href="https://www.instagram.com/headeducare.bd/"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Instagram"
@@ -38,8 +57,32 @@ export default function Footer() {
                 >
                   <Instagram size={17} />
                 </a>
+
+                {/* TikTok */}
                 <a
-                  href="https://linkedin.com"
+                  href="https://www.tiktok.com/@headeducare"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="TikTok"
+                  className="w-9 h-9 flex items-center justify-center border border-white/30 text-white/80 hover:bg-white hover:text-[#204276] transition-colors"
+                >
+                  <TikTokIcon size={17} />
+                </a>
+
+                {/* YouTube */}
+                <a
+                  href="https://www.youtube.com/@HeadEducare-m2z"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="YouTube"
+                  className="w-9 h-9 flex items-center justify-center border border-white/30 text-white/80 hover:bg-white hover:text-[#204276] transition-colors"
+                >
+                  <Youtube size={17} />
+                </a>
+
+                {/* LinkedIn */}
+                <a
+                  href="https://www.linkedin.com/in/head-educare-484976455/"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="LinkedIn"
