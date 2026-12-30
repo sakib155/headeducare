@@ -13,6 +13,8 @@ const SHOW_DELAY_MS = 900;
 
 export default function AnnouncementPopup() {
   const [banner, setBanner] = useState(null);
+  const [ready, setReady] = useState(false); // banner image fully preloaded
+  const [dims, setDims] = useState(null); // natural image ratio for the frame
   const [open, setOpen] = useState(false);
   const closeRef = useRef(null);
 
@@ -37,13 +39,33 @@ export default function AnnouncementPopup() {
         if (sessionStorage.getItem(seenKey)) return;
       } catch { /* private-mode storage errors → still show, just won't persist */ }
       setBanner(data);
-      const timer = setTimeout(() => {
-        if (!cancelled) setOpen(true);
-      }, SHOW_DELAY_MS);
-      return () => clearTimeout(timer);
     });
     return () => { cancelled = true; };
   }, []);
+
+  // Preload the banner image: the modal mounts only after the image has fully
+  // downloaded and decoded, so the ✕ button / frame can never flash before the
+  // picture is visible. Records the natural ratio to lock the frame shape.
+  useEffect(() => {
+    if (!banner) return undefined;
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled) return;
+      setDims({ w: img.naturalWidth || 1, h: img.naturalHeight || 1 });
+      setReady(true);
+    };
+    img.onerror = () => { if (!cancelled) setReady(true); }; // still show; <img> retries
+    img.src = banner.image_path;
+    return () => { cancelled = true; };
+  }, [banner]);
+
+  // Open once: session gate passed (banner set) + image ready + show delay
+  useEffect(() => {
+    if (!banner || !ready) return undefined;
+    const timer = setTimeout(() => setOpen(true), SHOW_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [banner, ready]);
 
   const close = () => {
     setOpen(false);
@@ -73,11 +95,11 @@ export default function AnnouncementPopup() {
     return () => { document.body.style.overflow = ""; };
   }, [open]);
 
-  if (!open || !banner) return null;
+  if (!open || !banner || !ready) return null;
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center p-4 sm:p-6 bg-black/45 animate-fadeIn"
+      className="fixed inset-0 z-[90] flex items-center justify-center p-4 sm:p-6 bg-black/45 animate-modalFadeIn"
       onClick={close}
       role="presentation"
     >
@@ -85,7 +107,7 @@ export default function AnnouncementPopup() {
         role="dialog"
         aria-modal="true"
         aria-label="Announcement"
-        className="relative w-[90%] max-w-[400px] sm:w-[520px] sm:max-w-[550px] max-h-[85vh] animate-popIn"
+        className="relative w-[90%] max-w-[400px] sm:w-[520px] sm:max-w-[550px] max-h-[85vh] animate-modalIn"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close button — pushed outward so it clears the banner's top-right
@@ -100,21 +122,26 @@ export default function AnnouncementPopup() {
           <span className="material-symbols-outlined text-[22px] leading-none">close</span>
         </button>
 
-        {/* Banner: click-through when a redirect URL is configured; always
-            rendered undistorted (object-contain) inside a crisp frame */}
-        <div className="rounded-xl overflow-hidden ring-1 ring-white/25 shadow-2xl bg-white">
+        {/* Banner: frame locked to the preloaded image's natural ratio (square
+            for 1:1 banners), so the box never collapses into a thin strip.
+            Click-through when a redirect URL is configured; always rendered
+            undistorted (object-contain) inside a crisp frame. */}
+        <div
+          className="aspect-square rounded-xl overflow-hidden ring-1 ring-white/25 shadow-2xl bg-white"
+          style={dims && dims.w !== dims.h ? { aspectRatio: `${dims.w} / ${dims.h}` } : undefined}
+        >
           {banner.redirect_url ? (
             <a
               href={banner.redirect_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="block"
+              className="block h-full w-full"
               aria-label="Open announcement"
             >
               <img
                 src={banner.image_path}
                 alt="Announcement banner"
-                className="block w-full h-auto max-h-[85vh] object-contain"
+                className="block h-full w-full object-contain"
                 draggable={false}
               />
             </a>
@@ -122,7 +149,7 @@ export default function AnnouncementPopup() {
             <img
               src={banner.image_path}
               alt="Announcement banner"
-              className="block w-full h-auto max-h-[85vh] object-contain"
+              className="block h-full w-full object-contain"
               draggable={false}
             />
           )}

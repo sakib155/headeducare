@@ -380,6 +380,25 @@ color: #1a1a1a;
   animation: popIn 0.5s cubic-bezier(0.26, 0.53, 0.74, 1.48) forwards;
 }
 
+/* Announcement pop-up: single smooth entrance, runs strictly once */
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.animate-modalFadeIn {
+  animation: modalFadeIn 0.25s ease-out forwards;
+}
+
+.animate-modalIn {
+  animation: modalIn 0.25s ease-out forwards;
+}
+
 .animate-kenBurns {
   animation: kenBurns 6s ease-out infinite alternate;
 }
