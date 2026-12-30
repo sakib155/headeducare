@@ -278,6 +278,16 @@ export default function Admin() {
   const [auth, setAuth] = useState({ loading: true, authenticated: false, user: null });
   // Mobile: sidebar collapses into a slide-in drawer behind a hamburger menu
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // While the mobile drawer is open, lock the page behind it so <main>
+  // doesn't scroll underneath (mobile/tablet only — md+ has a static sidebar)
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    if (!window.matchMedia("(max-width: 767px)").matches) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [sidebarOpen]);
   // Phase 1 multi-user: role gates — the server is the enforcement point,
   // the UI only mirrors what the role is allowed to see and do.
   // Roles: super_admin > counselor > editor
@@ -1132,15 +1142,16 @@ export default function Admin() {
         />
       )}
 
-      {/* SIDEBAR — slide-in drawer on mobile, static column on md+ */}
+      {/* SIDEBAR — slide-in drawer on mobile (dynamic viewport height, inner
+          nav scrolls, logout pinned) — static column on md+ */}
       <aside
-        className={`fixed md:static inset-y-0 left-0 z-50 w-72 max-w-[80vw] bg-slate-900 border-r border-slate-800 p-6 flex flex-col justify-between shrink-0 shadow-2xl transform transition-transform duration-300 md:translate-x-0 ${
+        className={`fixed md:static inset-y-0 left-0 z-50 w-72 max-w-[80vw] h-[100dvh] md:h-auto max-h-[100dvh] bg-slate-900 border-r border-slate-800 p-4 md:p-6 flex flex-col shrink-0 shadow-2xl transform transition-transform duration-300 md:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div>
+        <div className="shrink-0">
           {/* Admin Header */}
-          <div className="flex items-center gap-3 mb-10 pb-6 border-b border-slate-800">
+          <div className="flex items-center gap-3 mb-4 md:mb-10 pb-4 md:pb-6 border-b border-slate-800">
             <span className="w-10 h-10 rounded-full bg-blue-600/20 border border-blue-500/30 text-blue-400 flex items-center justify-center font-bold text-sm flex-shrink-0 aspect-square">
               A
             </span>
@@ -1171,9 +1182,11 @@ export default function Admin() {
               <X className="w-5 h-5" />
             </button>
           </div>
+        </div>
 
-          {/* Navigation Tabs — staff never see admin-only screens */}
-          <nav className="space-y-1">
+        {/* Navigation Tabs — scrollable region on short viewports; staff
+            never see admin-only screens */}
+        <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-1">
             {[
               { id: "overview", label: "Overview", Icon: LayoutDashboard, minRole: "editor" },
               { id: "contacts", label: "Contacts", Icon: Contact, badge: unseenContacts, minRole: "counselor" },
@@ -1194,7 +1207,7 @@ export default function Admin() {
                   if (tab.id === "contacts") markContactsSeen();
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition cursor-pointer ${
+                className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2 md:py-2.5 text-sm transition cursor-pointer ${
                   activeTab === tab.id
                     ? "bg-blue-600 font-medium text-white shadow-md shadow-blue-900/30"
                     : "text-slate-400 hover:bg-slate-800/60 hover:text-white"
@@ -1214,15 +1227,13 @@ export default function Admin() {
               </button>
             ))}
           </nav>
-        </div>
-
         {/* Logout */}
         <button
           onClick={() => {
             handleLogout();
             setSidebarOpen(false);
           }}
-          className="w-full flex items-center gap-3 px-4 py-3 text-slate-400 hover:text-red-400 hover:bg-red-950/20 rounded-xl text-sm font-semibold transition-colors mt-8 cursor-pointer"
+          className="w-full flex items-center gap-3 px-4 py-3 text-slate-400 hover:text-red-400 hover:bg-red-950/20 rounded-xl text-sm font-semibold transition-colors mt-4 md:mt-8 shrink-0 cursor-pointer"
         >
           <LogOut className="w-5 h-5 shrink-0" />
           Sign Out
