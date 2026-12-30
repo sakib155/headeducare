@@ -7,6 +7,7 @@ import { useBackground } from "../lib/BackgroundsContext";
 import { homeFaqs } from "../data/faqData";
 import { api, FALLBACK_COUNTRIES } from "../lib/apiClient";
 import { fetchMergedCountries } from "../lib/countryData";
+import { getRecaptchaToken } from "../lib/recaptcha";
 
 // Read image dimensions client-side for upload size/ratio validation
 import { compressImage } from "../lib/image";
@@ -306,7 +307,9 @@ export default function Home() {
     e.preventDefault();
     setLeadStatus("sending");
     try {
-      await api.submitLead(leadForm);
+      // reCAPTCHA v3 token — /api/leads.php rejects submissions without one
+      const recaptcha_token = await getRecaptchaToken("submit").catch(() => "");
+      await api.submitLead({ ...leadForm, recaptcha_token });
       setLeadStatus("success");
       setLeadForm({
         name: "",

@@ -77,15 +77,21 @@ function TestimonialCard({ t, onReadMore }) {
 
 function ReadMoreModal({ t, onClose }) {
   useEffect(() => {
+    // Skip entirely when closed (component stays mounted rendering null):
+    // re-locking a closed modal would restore a stale capture on cleanup and
+    // freeze the page (the exact bug reported on the live site).
+    if (!t) return undefined;
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
-    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // Restore "" unconditionally — never a stale captured value. Stacked
+    // locks (announcement pop-up + review modal) then always end unlocked
+    // regardless of close order.
     return () => {
       window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
+      document.body.style.overflow = "";
     };
-  }, [onClose]);
+  }, [t, onClose]);
 
   if (!t) return null;
 
@@ -132,6 +138,12 @@ function ReadMoreModal({ t, onClose }) {
 
 export default function TestimonialsSection({ testimonials, onGiveTestimonial }) {
   const [readMore, setReadMore] = useState(null);
+
+  // Safety net: when the review modal closes, guarantee the body scroll lock
+  // is released (protects against stacked-lock edge cases).
+  useEffect(() => {
+    if (!readMore) document.body.style.overflow = "";
+  }, [readMore]);
 
   const count = testimonials.length;
   // Balanced columns: 2 reviews → 2 columns, 3 → 3, else 4 (desktop grid)
