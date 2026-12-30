@@ -55,7 +55,7 @@ function TestimonialCard({ t, onReadMore }) {
           <button
             type="button"
             onClick={() => onReadMore(t)}
-            className="mt-3 text-sm font-semibold text-[#2b7bb9] dark:text-[#7fb2dd] hover:underline cursor-pointer inline-flex items-center gap-1"
+            className="mt-3 text-sm font-semibold text-[#2b7bb9] dark:text-[#7fb2dd] hover:underline cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
           >
             Read more
             <span className="material-symbols-outlined text-base">expand_more</span>
