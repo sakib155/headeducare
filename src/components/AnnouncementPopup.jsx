@@ -62,7 +62,7 @@ export default function AnnouncementPopup() {
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center p-4 sm:p-6 bg-black/70 backdrop-blur-[2px] animate-fadeIn"
+      className="fixed inset-0 z-[90] flex items-center justify-center p-4 sm:p-6 bg-black/45 animate-fadeIn"
       onClick={close}
       role="presentation"
     >
@@ -73,12 +73,14 @@ export default function AnnouncementPopup() {
         className="relative w-[90%] max-w-[400px] sm:w-[520px] sm:max-w-[550px] max-h-[85vh] animate-popIn"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Close button — clearly visible, ~44px tap target on touch devices */}
+        {/* Close button — pushed outward so it clears the banner's top-right
+            corner text; on mobile the smaller offset keeps it inside the
+            viewport margins and fully tappable */}
         <button
           ref={closeRef}
           onClick={close}
           aria-label="Close announcement"
-          className="absolute -top-3 -right-3 z-10 w-10 h-10 rounded-full bg-white text-slate-900 shadow-lg ring-1 ring-black/10 flex items-center justify-center hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+          className="absolute -top-3 -right-2 sm:-top-4 sm:-right-4 z-10 w-10 h-10 rounded-full bg-white text-slate-900 shadow-lg ring-1 ring-black/10 flex items-center justify-center hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
         >
           <span className="material-symbols-outlined text-[22px] leading-none">close</span>
         </button>
