@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Globe,
   MessageSquareQuote,
+  Megaphone,
   Settings,
   LogOut,
   Menu,
@@ -27,6 +28,7 @@ import {
   MailCheck,
   AlertTriangle,
 } from "lucide-react";
+import PopupAnnouncement from "../components/admin/PopupAnnouncement";
 
 // ── Toast stack (replaces window.alert) ─────────────────────────────────────
 function ToastStack({ toasts, onDismiss }) {
@@ -1179,6 +1181,7 @@ export default function Admin() {
               { id: "services", label: "Services", Icon: GraduationCap, minRole: "editor" },
               { id: "countries", label: "Destinations", Icon: Globe, minRole: "editor" },
               { id: "testimonials", label: "Testimonials", Icon: MessageSquareQuote, minRole: "editor", badge: pendingTestimonialsCount, badgeTone: "amber" },
+              { id: "popup", label: "Pop-Up Announcement", Icon: Megaphone, minRole: "counselor" },
               { id: "account", label: "Account Settings", Icon: UserCog, minRole: "editor" },
               { id: "settings", label: "Site Settings", Icon: Settings, minRole: "super_admin" },
               { id: "users", label: "User Management", Icon: UserCog, minRole: "super_admin" },
@@ -1826,6 +1829,11 @@ export default function Admin() {
               ))}
             </div>
           </div>
+        )}
+
+        {/* TAB: POP-UP ANNOUNCEMENT */}
+        {activeTab === "popup" && (
+          <PopupAnnouncement showToast={showToast} confirmAction={confirmAction} isSuperAdmin={isSuperAdmin} />
         )}
 
         {/* TAB: SITE SETTINGS */}

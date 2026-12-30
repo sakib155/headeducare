@@ -3,6 +3,7 @@ import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import ChatWidget from "./components/ChatWidget";
+import AnnouncementPopup from "./components/AnnouncementPopup";
 import Home from "./pages/Home";
 import About from "./pages/About";
 import Services from "./pages/Services";
@@ -172,6 +173,7 @@ export default function App() {
 
       {!isAdminPage && <Footer />}
       {!isAdminPage && <ChatWidget />}
+      {!isAdminPage && <AnnouncementPopup />}
       </BackgroundsProvider>
     </div>
   );

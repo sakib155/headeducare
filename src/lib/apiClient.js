@@ -570,5 +570,50 @@ export const api = {
     } catch {
       return { message: "Logged out locally" };
     }
+  },
+
+  // --- Pop-Up Announcement Banners ---
+  // Admin session: full list; public visitor: the active banner (or null)
+  async fetchPopups() {
+    return await request(`${API_BASE}/popup.php`);
+  },
+
+  // Frontend: currently active + date-valid banner (null when none).
+  // Never throws — a failed fetch must not break the page render.
+  async fetchActivePopup() {
+    try {
+      const res = await fetch(`${API_BASE}/popup.php`, { credentials: "include" });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data && typeof data === "object" ? data : null;
+    } catch {
+      return null;
+    }
+  },
+
+  async savePopup(formData) {
+    const res = await fetch(`${API_BASE}/popup.php`, {
+      method: "POST",
+      credentials: "include",
+      body: formData, // multipart — browser sets the boundary header
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: "Save failed" }));
+      throw new Error(err.error || `HTTP error ${res.status}`);
+    }
+    return res.json();
+  },
+
+  async togglePopup(id, is_active) {
+    return await request(`${API_BASE}/popup.php`, {
+      method: "POST",
+      body: JSON.stringify({ id, is_active })
+    });
+  },
+
+  async deletePopup(id) {
+    return await request(`${API_BASE}/popup.php?id=${id}`, {
+      method: "DELETE"
+    });
   }
 };
