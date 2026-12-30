@@ -2,8 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import FaqSection from "../components/FaqSection";
-import StarRating from "../components/StarRating";
-import TestimonialAvatar from "../components/TestimonialAvatar";
+import TestimonialsSection from "../components/TestimonialsSection";
 import { useBackground } from "../lib/BackgroundsContext";
 import { homeFaqs } from "../data/faqData";
 import { api, FALLBACK_COUNTRIES } from "../lib/apiClient";
@@ -615,57 +614,10 @@ export default function Home() {
       </section>
 
       {/* ===== TESTIMONIALS ===== */}
-      <section className="py-24 bg-[#f2f2f2] dark:bg-[#0a1626]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-14 reveal">
-            <h2 className="sol-eyebrow text-sm mb-3">Success Stories</h2>
-            <h3 className="text-3xl sm:text-4xl font-semibold text-[#1a1a1a] dark:text-white">
-              What Our Students Say
-            </h3>
-            <hr className="sol-separator" />
-            <button
-              type="button"
-              onClick={() => setShowTestimonialModal(true)}
-              className="sol-btn mt-8 text-sm"
-            >
-              <span className="material-symbols-outlined text-lg">rate_review</span>
-              Give Testimonial
-            </button>
-          </div>
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {testimonials.length === 0 && (
-              <div className="md:col-span-2 lg:col-span-4 text-center py-16 text-gray-500 dark:text-[#94a3b8]">
-                <span className="material-symbols-outlined text-5xl mb-4 block opacity-40">rate_review</span>
-                <p className="text-lg font-medium">No student reviews yet.</p>
-                <p className="text-sm mt-1">Be the first to share your experience!</p>
-              </div>
-            )}
-            {testimonials.map((t, i) => (
-              <div
-                key={t.id}
-                className="sol-card p-8 reveal"
-                style={{ transitionDelay: `${i * 100}ms` }}
-              >
-                <StarRating rating={t.rating} className="w-4 h-4" />
-                <p className="text-gray-500 dark:text-gray-400 text-sm leading-relaxed mb-6 italic break-words">
-                  &ldquo;{t.quote}&rdquo;
-                </p>
-                <div className="flex items-center gap-3">
-                  <TestimonialAvatar name={t.student_name} src={t.photo_url} />
-                  <div>
-                    <p className="font-bold text-sm text-[#1a1a1a] dark:text-white">
-                      {t.student_name}
-                    </p>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">
-                      {t.university}, {t.country}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      <TestimonialsSection
+        testimonials={testimonials}
+        onGiveTestimonial={() => setShowTestimonialModal(true)}
+      />
 
       {/* ===== FAQ SECTION ===== */}
       <FaqSection
