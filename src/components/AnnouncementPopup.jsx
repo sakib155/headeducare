@@ -16,8 +16,19 @@ export default function AnnouncementPopup() {
   const [open, setOpen] = useState(false);
   const closeRef = useRef(null);
 
-  // Fetch once per page load; session gate decides whether to actually show
+  // Fetch once per page load; session gate decides whether to actually show.
+  // NEVER run during prerendering: the static snapshot must not bake the open
+  // modal or the body scroll-lock into the generated HTML (doing so caused a
+  // double-flash on load + a permanently frozen page after close).
   useEffect(() => {
+    if (window.__HEAD_EDUCARE_PRERENDER__) return undefined;
+    // Defensive: stale prerendered HTML may carry a baked-in body scroll-lock
+    // (the old bug). React wipes the baked modal from #root on mount but can't
+    // touch <body> attributes — clear the leftover lock so the page never
+    // starts frozen.
+    if (!document.querySelector('[aria-label="Announcement"]')) {
+      document.body.style.overflow = "";
+    }
     let cancelled = false;
     api.fetchActivePopup().then((data) => {
       if (cancelled || !data?.id || !data.image_path) return;
@@ -36,8 +47,11 @@ export default function AnnouncementPopup() {
 
   const close = () => {
     setOpen(false);
+    // Synchronous un-stick: guarantee the scroll lock is released even if a
+    // stale-cached page or odd effect ordering would leave it behind
+    document.body.style.overflow = "";
     if (banner?.id) {
-      try { sessionStorage.setItem(`he_popup_seen_${banner.id}`, "1"); } catch { /* ignore */ }
+      try { sessionStorage.setItem(`he_popup_seen_${banner.id}`, "1"); } catch { /* incognito */ }
     }
   };
 
@@ -49,13 +63,14 @@ export default function AnnouncementPopup() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  // Lock body scroll + move focus to the close button while open
+  // Lock body scroll + move focus to the close button while open.
+  // Cleanup always fully restores body overflow ("") — the public page never
+  // carries a persistent lock, so a stale baked style can't survive a close.
   useEffect(() => {
     if (!open) return undefined;
-    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     closeRef.current?.focus();
-    return () => { document.body.style.overflow = prevOverflow; };
+    return () => { document.body.style.overflow = ""; };
   }, [open]);
 
   if (!open || !banner) return null;
@@ -78,9 +93,9 @@ export default function AnnouncementPopup() {
             viewport margins and fully tappable */}
         <button
           ref={closeRef}
-          onClick={close}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); close(); }}
           aria-label="Close announcement"
-          className="absolute -top-3 -right-2 sm:-top-4 sm:-right-4 z-10 w-10 h-10 rounded-full bg-white text-slate-900 shadow-lg ring-1 ring-black/10 flex items-center justify-center hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+          className="absolute -top-3.5 -right-3.5 sm:-top-4 sm:-right-4 z-10 w-10 h-10 rounded-full bg-white text-slate-900 shadow-lg ring-1 ring-black/10 flex items-center justify-center hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
         >
           <span className="material-symbols-outlined text-[22px] leading-none">close</span>
         </button>
